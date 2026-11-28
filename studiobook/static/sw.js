@@ -1,5 +1,5 @@
 // Service worker: keeps the app shell available offline. Pages always come from the network when online.
-const CACHE = "studiobook-v4";
+const CACHE = "studiobook-v8";
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/static/app.css", "/static/app.js", "/offline"])).then(() => self.skipWaiting()));
 });

@@ -528,7 +528,7 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
     def manifest():
         body = {
             "name": studio.studio_name(), "short_name": studio.studio_name()[:12], "start_url": "/me",
-            "scope": "/", "display": "standalone", "background_color": "#f4f6f7", "theme_color": "#0f766e",
+            "scope": "/", "display": "standalone", "background_color": "#f1ede3", "theme_color": "#f1ede3",
             "icons": [
                 {"src": url_for("static", filename="icon-192.png"), "sizes": "192x192", "type": "image/png"},
                 {"src": url_for("static", filename="icon-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},

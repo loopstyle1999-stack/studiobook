@@ -2,10 +2,11 @@
 from datetime import date, timedelta
 from functools import wraps
 
-from flask import Response, abort, redirect, render_template, request, session, url_for
+from flask import Response, abort, jsonify, redirect, render_template, request, session, url_for
 
 from .core import METHODS
-from .web import flash_result, layout_week, redirect_back, to_int
+from .i18n import translate
+from .web import current_lang, flash_result, layout_week, redirect_back, to_int
 
 
 def register(app, studio, password_ok, admin_enabled):
@@ -112,6 +113,56 @@ def register(app, studio, password_ok, admin_enabled):
         flash_result(result, "class_cancelled", n=result[0].get("refunded"))
         return redirect(url_for("admin_schedule"))
 
+    @app.post("/admin/classes/<int:class_id>/move")
+    @admin_page
+    def admin_move_class(class_id):
+        result = studio.move_class(class_id, request.form.get("starts_at", ""))
+        if request.headers.get("X-Requested-With") == "fetch":
+            payload, status = result
+            if status >= 400:
+                message = translate(current_lang(), payload.get("code", "error"))
+            else:
+                message = translate(current_lang(), "class_moved")
+            return jsonify(ok=status < 400, message=message, **payload), status
+        flash_result(result, "class_moved")
+        return redirect(url_for("admin_schedule"))
+
+    @app.post("/admin/classes/<int:class_id>/resize")
+    @admin_page
+    def admin_resize_class(class_id):
+        result = studio.resize_class(class_id, to_int(request.form.get("duration_min")))
+        if request.headers.get("X-Requested-With") == "fetch":
+            payload, status = result
+            if status >= 400:
+                try:
+                    message = translate(current_lang(), payload.get("code", "error"))
+                except KeyError:
+                    message = payload.get("error", "")
+            else:
+                message = translate(current_lang(), "class_resized")
+            return jsonify(ok=status < 400, message=message, **payload), status
+        flash_result(result, "class_resized")
+        return redirect(url_for("admin_schedule"))
+
+    @app.get("/admin/live")
+    @admin_page
+    def admin_live():
+        """Tiny payload the week grid polls so seat counts stay current."""
+        start = request.args.get("week") or date.today().isoformat()
+        try:
+            first = date.fromisoformat(start)
+        except ValueError:
+            first = date.today()
+        end = first + timedelta(days=7)
+        rows = studio.list_classes(first.isoformat() + " 00:00", end.isoformat() + " 00:00")
+        return jsonify(
+            now=studio.now().strftime("%Y-%m-%d %H:%M"),
+            classes={
+                str(c["id"]): {"b": c["booked"], "c": c["capacity"], "w": c["waitlist_size"], "left": c["seats_left"]}
+                for c in rows
+            },
+        )
+
     @app.post("/admin/bookings")
     @admin_page
     def admin_book():
@@ -145,7 +196,18 @@ def register(app, studio, password_ok, admin_enabled):
     @app.post("/admin/bookings/<int:booking_id>/mark")
     @admin_page
     def admin_mark(booking_id):
-        flash_result(studio.mark(booking_id, request.form.get("status")), "marked_ok")
+        result = studio.mark(booking_id, request.form.get("status"))
+        if request.headers.get("X-Requested-With") == "fetch":
+            payload, status = result
+            if status >= 400:
+                try:
+                    message = translate(current_lang(), payload.get("code", "error"))
+                except KeyError:
+                    message = payload.get("error", "")
+            else:
+                message = translate(current_lang(), "marked_ok")
+            return jsonify(ok=status < 400, message=message, **payload), status
+        flash_result(result, "marked_ok")
         return redirect_back("admin_schedule")
 
     @app.post("/admin/waitlist/<int:entry_id>/remove")

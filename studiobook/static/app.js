@@ -108,3 +108,837 @@ if ("serviceWorker" in navigator && /^\/(me|offline)/.test(location.pathname)) {
     });
   } catch (e) { /* 隐私模式下 localStorage 不可用，忽略 */ }
 })();
+
+// ---------------------------------------------------------------------------
+// Motion: reveal on scroll, stagger, counting numbers.
+// Everything here is progressive — without JS or with reduced motion the page
+// is simply static and complete.
+// ---------------------------------------------------------------------------
+(function () {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || !("IntersectionObserver" in window)) { return; }
+
+  var groups = document.querySelectorAll(".content, .narrow");
+  var targets = [];
+  groups.forEach(function (root) {
+    root.querySelectorAll(".pagehead, .card, .cls, .cls2, .slot, .planbox, .codecard, .list > *").forEach(function (el) {
+      if (el.closest("dialog")) { return; }
+      el.classList.add("reveal");
+      var siblings = Array.prototype.filter.call(el.parentNode.children, function (n) { return n.classList.contains("reveal"); });
+      var i = siblings.indexOf(el);
+      if (i > 0) { el.style.setProperty("--d", Math.min(i * 45, 270) + "ms"); }
+      targets.push(el);
+    });
+  });
+
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) { return; }
+      entry.target.classList.add("in");
+      count(entry.target);
+      io.unobserve(entry.target);
+    });
+  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
+
+  targets.forEach(function (el) { io.observe(el); });
+
+  // numbers in KPI cards tick up once, keeping prefix, suffix and separators
+  function count(el) {
+    var num = el.classList.contains("kpi") ? el.querySelector(".n") : el.querySelector(".kpi .n");
+    if (!num || num.dataset.counted) { return; }
+    var m = /^([^\d]*)([\d.,]+)(.*)$/.exec(num.textContent.trim());
+    if (!m) { return; }
+    num.dataset.counted = "1";
+    var prefix = m[1], raw = m[2], suffix = m[3];
+    var comma = raw.indexOf(",") !== -1;
+    var decimals = (raw.split(".")[1] || "").length;
+    var target = parseFloat(raw.replace(/,/g, ""));
+    if (!isFinite(target) || target === 0) { return; }
+    var start = performance.now(), dur = 900;
+    function frame(now) {
+      var t = Math.min((now - start) / dur, 1);
+      var eased = 1 - Math.pow(1 - t, 3);
+      var value = target * eased;
+      var text = decimals ? value.toFixed(decimals) : Math.round(value).toString();
+      if (comma) { text = Number(text).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); }
+      num.textContent = prefix + text + suffix;
+      if (t < 1) { requestAnimationFrame(frame); }
+      else { num.textContent = prefix + raw + suffix; }
+    }
+    requestAnimationFrame(frame);
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Interaction: toasts, in-place schedule navigation, async booking, progress.
+// All of it is progressive — every form and link still works with a full load.
+// ---------------------------------------------------------------------------
+(function () {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- toasts -------------------------------------------------------------
+  var host = null;
+  function toastHost() {
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "toasts";
+      host.setAttribute("aria-live", "polite");
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+  function toast(message, kind) {
+    if (!message) { return; }
+    var box = document.createElement("div");
+    box.className = "toast " + (kind || "ok");
+    var text = document.createElement("span");
+    text.textContent = message;
+    var x = document.createElement("button");
+    x.type = "button";
+    x.className = "toast-x";
+    x.setAttribute("aria-label", "close");
+    x.innerHTML = "&times;";
+    box.appendChild(text);
+    box.appendChild(x);
+    var box_host = toastHost();
+    box_host.appendChild(box);
+    while (box_host.children.length > 3) { box_host.removeChild(box_host.firstChild); }
+    var timer = setTimeout(close, 3800);
+    function close() {
+      clearTimeout(timer);
+      box.classList.add("out");
+      setTimeout(function () { if (box.parentNode) { box.parentNode.removeChild(box); } }, 280);
+    }
+    box.addEventListener("click", close);
+    return box;
+  }
+  window.sbToast = toast;
+
+  // ---- swap the server-rendered region into the page ----------------------
+  function swapRegion(doc) {
+    var fresh = doc.querySelector("[data-swap]");
+    var current = document.querySelector("[data-swap]");
+    if (!fresh || !current) { return false; }
+    fresh.classList.add("swap-in");
+    current.parentNode.replaceChild(fresh, current);
+    var newChip = doc.querySelector(".credit-chip");
+    var oldChip = document.querySelector(".credit-chip");
+    if (newChip && oldChip) {
+      oldChip.textContent = newChip.textContent;
+      oldChip.classList.remove("bump");
+      void oldChip.offsetWidth;
+      oldChip.classList.add("bump");
+    }
+    return true;
+  }
+
+  // a credit chip flies from the button into the counter
+  function flyChip(fromRect, text) {
+    if (reduce || !fromRect || !text) { return; }
+    var chip = document.querySelector(".credit-chip");
+    if (!chip) { return; }
+    var to = chip.getBoundingClientRect();
+    var size = 34;
+    var left = fromRect.left + fromRect.width / 2 - size / 2;
+    var top = fromRect.top + fromRect.height / 2 - size / 2;
+    var el = document.createElement("div");
+    el.className = "fly-chip";
+    el.textContent = text;
+    el.style.left = left + "px";
+    el.style.top = top + "px";
+    el.style.width = size + "px";
+    el.style.height = size + "px";
+    document.body.appendChild(el);
+    var dx = (to.left + to.width / 2) - (left + size / 2);
+    var dy = (to.top + to.height / 2) - (top + size / 2);
+    var anim = el.animate([
+      { transform: "translate(0,0) scale(1)", opacity: 1 },
+      { transform: "translate(" + dx * 0.55 + "px," + (dy * 0.55 - 60) + "px) scale(.72)", opacity: 1, offset: .55 },
+      { transform: "translate(" + dx + "px," + dy + "px) scale(.12)", opacity: 0 }
+    ], { duration: 760, easing: "cubic-bezier(.22,1,.36,1)" });
+    anim.onfinish = function () { el.remove(); };
+  }
+
+  function samePage(url) {
+    return url.pathname === location.pathname;
+  }
+
+  function load(url, push) {
+    var region = document.querySelector("[data-swap]");
+    if (!region) { location.href = url; return; }
+    region.classList.add("is-loading");
+    fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (res) {
+        if (!res.ok) { throw new Error("http " + res.status); }
+        return res.text();
+      })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        if (!swapRegion(doc)) { throw new Error("no region"); }
+        if (push) { history.pushState({ swap: true }, "", url); }
+      })
+      .catch(function () { location.href = url; });
+  }
+
+  // day / class-type links inside the member schedule never reload the page
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; }
+    var link = event.target.closest("a");
+    if (!link || link.target || link.hasAttribute("download")) { return; }
+    var url;
+    try { url = new URL(link.href, location.href); } catch (err) { return; }
+    if (url.origin !== location.origin || !samePage(url)) { return; }
+    if (!/[?&](day|type)=/.test(url.search)) { return; }
+    event.preventDefault();
+    load(url.href, true);
+  });
+
+  window.addEventListener("popstate", function () {
+    if (document.querySelector("[data-swap]")) { load(location.href, false); }
+  });
+
+  // ---- forms that post in the background ---------------------------------
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form.hasAttribute("data-async") || event.defaultPrevented) { return; }
+    event.preventDefault();
+
+    var submitter = event.submitter || form.querySelector('button[type="submit"], button:not([type])');
+    var data;
+    try { data = submitter ? new FormData(form, submitter) : new FormData(form); }
+    catch (err) { data = new FormData(form); }
+    if (submitter && submitter.name && !data.has(submitter.name)) {
+      data.append(submitter.name, submitter.value || "");
+    }
+
+    var fromRect = submitter ? submitter.getBoundingClientRect() : null;
+    var action = form.getAttribute("action") || "";
+    var flyText = submitter && submitter.value === "waitlist" ? ""
+      : (/\/cancel\//.test(action) ? "+1" : (/\/book$/.test(action) ? "\u22121" : ""));
+
+    form.classList.add("busy");
+    fetch(form.action, {
+      method: "POST",
+      body: data,
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "fetch" }
+    })
+      .then(function (res) {
+        if (!res.ok) { throw new Error("http " + res.status); }
+        return res.text().then(function (html) { return { html: html, url: res.url }; });
+      })
+      .then(function (result) {
+        var final = new URL(result.url || form.action, location.href);
+        if (!samePage(final) || !document.querySelector("[data-swap]")) { location.assign(final.href); return; }
+        var doc = new DOMParser().parseFromString(result.html, "text/html");
+        if (!swapRegion(doc)) { location.assign(final.href); return; }
+        var flash = doc.querySelector(".flash");
+        if (flash) {
+          var failed = flash.classList.contains("error");
+          toast(flash.textContent.trim(), failed ? "bad" : "ok");
+          if (!failed && flyText) { flyChip(fromRect, flyText); }
+        }
+      })
+      .catch(function () {
+        toast("连接中断，请再试一次", "bad");
+      })
+      .then(function () { form.classList.remove("busy"); });
+  });
+
+  // ---- keyboard: ← → change day, t jumps to today ------------------------
+  document.addEventListener("keydown", function (event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) { return; }
+    if (event.target.closest("input, textarea, select, [contenteditable]")) { return; }
+    var navs = document.querySelectorAll(".cal-nav[href]");
+    if (event.key === "ArrowLeft" && navs.length) { event.preventDefault(); navs[0].click(); }
+    if (event.key === "ArrowRight" && navs.length) { event.preventDefault(); navs[navs.length - 1].click(); }
+    if ((event.key === "t" || event.key === "T") && document.querySelector(".cal-foot a")) {
+      event.preventDefault();
+      document.querySelector(".cal-foot a").click();
+    }
+  });
+
+  if (reduce) { return; }
+
+  // ---- reading progress --------------------------------------------------
+  var bar = document.createElement("div");
+  bar.className = "progress";
+  document.body.appendChild(bar);
+  var pending = false;
+  function paint() {
+    pending = false;
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - doc.clientHeight;
+    bar.style.transform = "scaleX(" + (max > 40 ? Math.min(1, doc.scrollTop / max) : 0) + ")";
+  }
+  window.addEventListener("scroll", function () { if (!pending) { pending = true; requestAnimationFrame(paint); } }, { passive: true });
+  window.addEventListener("resize", paint);
+  paint();
+
+  // ---- spotlight that follows the cursor over cards ----------------------
+  if (window.matchMedia && window.matchMedia("(hover: hover)").matches) {
+    var frame = 0, last = null;
+    document.addEventListener("pointermove", function (event) {
+      last = event;
+      if (frame) { return; }
+      frame = requestAnimationFrame(function () {
+        frame = 0;
+        var card = last.target.closest(".card, .cls2, .cls");
+        if (!card) { return; }
+        var box = card.getBoundingClientRect();
+        card.style.setProperty("--mx", (last.clientX - box.left) + "px");
+        card.style.setProperty("--my", (last.clientY - box.top) + "px");
+        card.classList.add("lit");
+      });
+    }, { passive: true });
+    document.addEventListener("pointerout", function (event) {
+      var card = event.target.closest(".lit");
+      if (card && !card.contains(event.relatedTarget)) { card.classList.remove("lit"); }
+    });
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Command palette (Ctrl/Cmd + K) — built from the sidebar, so it follows i18n.
+// ---------------------------------------------------------------------------
+(function () {
+  var nav = document.querySelector(".side .nav");
+  if (!nav) { return; }
+  var links = [].slice.call(nav.querySelectorAll("a"));
+  if (!links.length) { return; }
+
+  var zh = (document.documentElement.lang || "en").toLowerCase().indexOf("zh") === 0;
+  var TEXT = zh
+    ? { jump: "跳转到…", hint: "↑↓ 选择 · ↵ 打开 · esc 关闭", none: "没有匹配的页面" }
+    : { jump: "Jump to…", hint: "↑↓ to move · ↵ to open · esc to close", none: "Nothing matches" };
+
+  var wrap = document.createElement("div");
+  wrap.className = "palette";
+  wrap.hidden = true;
+  wrap.innerHTML =
+    '<div class="palette-box" role="dialog" aria-modal="true">' +
+      '<input class="palette-input" type="text" autocomplete="off" spellcheck="false">' +
+      '<ul class="palette-list"></ul>' +
+      '<div class="palette-foot"><span></span></div>' +
+    '</div>';
+  document.body.appendChild(wrap);
+
+  var input = wrap.querySelector(".palette-input");
+  var list = wrap.querySelector(".palette-list");
+  wrap.querySelector(".palette-foot span").textContent = TEXT.hint;
+  input.placeholder = TEXT.jump;
+
+  var items = links.map(function (a) {
+    var icon = a.querySelector("svg");
+    return {
+      label: (a.textContent || "").trim(),
+      href: a.getAttribute("href"),
+      icon: icon ? icon.outerHTML : ""
+    };
+  });
+  var active = 0, shown = [];
+
+  function render(query) {
+    var q = (query || "").trim().toLowerCase();
+    shown = items.filter(function (it) { return !q || it.label.toLowerCase().indexOf(q) !== -1; });
+    active = Math.min(active, Math.max(shown.length - 1, 0));
+    list.innerHTML = "";
+    if (!shown.length) {
+      var empty = document.createElement("div");
+      empty.className = "palette-empty";
+      empty.textContent = TEXT.none;
+      list.appendChild(empty);
+      return;
+    }
+    shown.forEach(function (it, i) {
+      var li = document.createElement("li");
+      if (i === active) { li.className = "on"; }
+      li.innerHTML = it.icon + "<span></span><span class=\"k\">↵</span>";
+      li.querySelector("span").textContent = it.label;
+      li.addEventListener("mouseenter", function () { setActive(i); });
+      li.addEventListener("click", function () { go(it); });
+      list.appendChild(li);
+    });
+  }
+
+  function setActive(i) {
+    active = i;
+    [].slice.call(list.children).forEach(function (li, n) {
+      li.classList.toggle("on", n === i);
+      if (n === i) { li.scrollIntoView({ block: "nearest" }); }
+    });
+  }
+
+  function go(item) {
+    close();
+    if (item && item.href) { location.href = item.href; }
+  }
+
+  function open() {
+    wrap.hidden = false;
+    input.value = "";
+    active = 0;
+    render("");
+    input.focus();
+  }
+  function close() { wrap.hidden = true; }
+
+  input.addEventListener("input", function () { active = 0; render(input.value); });
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowDown") { event.preventDefault(); setActive(Math.min(active + 1, shown.length - 1)); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); setActive(Math.max(active - 1, 0)); }
+    else if (event.key === "Enter") { event.preventDefault(); go(shown[active]); }
+    else if (event.key === "Escape") { event.preventDefault(); close(); }
+  });
+  wrap.addEventListener("click", function (event) { if (event.target === wrap) { close(); } });
+
+  document.addEventListener("keydown", function (event) {
+    if ((event.metaKey || event.ctrlKey) && (event.key === "k" || event.key === "K")) {
+      event.preventDefault();
+      if (wrap.hidden) { open(); } else { close(); }
+    }
+  });
+
+  var foot = document.querySelector(".side .foot");
+  if (foot) {
+    var hint = document.createElement("button");
+    hint.type = "button";
+    hint.className = "cmdk";
+    hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘K" : "Ctrl K";
+    hint.addEventListener("click", open);
+    foot.insertBefore(hint, foot.firstChild);
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Week grid: drag a class to another day or time. Click still opens the class.
+// ---------------------------------------------------------------------------
+(function () {
+  var grid = document.querySelector(".tg");
+  if (!grid) { return; }
+  var csrfField = document.querySelector('input[name="csrf"]');
+  var drag = null, suppressClick = false;
+
+  function minutesAt(col, clientY) {
+    var box = col.getBoundingClientRect();
+    var lo = parseInt(col.getAttribute("data-lo"), 10) || 0;
+    var raw = (clientY - box.top) / 1 + lo * 60;   // one pixel per minute
+    return Math.round(raw / 15) * 15;
+  }
+
+  function stamp(dateStr, minutes) {
+    var hh = ("0" + Math.floor(minutes / 60)).slice(-2);
+    var mm = ("0" + (minutes % 60)).slice(-2);
+    return dateStr + " " + hh + ":" + mm;
+  }
+
+  function begin(event) {
+    var ev = drag.el;
+    var box = ev.getBoundingClientRect();
+    if (drag.mode === "resize") {
+      drag.box = box;
+      drag.origHeight = parseFloat(ev.style.height || "0");
+      drag.newDuration = Math.round(drag.origHeight / 15) * 15;
+      ev.classList.add("resizing");
+      document.body.classList.add("is-dragging");
+      var tip = document.createElement("div");
+      tip.className = "resize-tip";
+      document.body.appendChild(tip);
+      drag.tip = tip;
+      drag.started = true;
+      return;
+    }
+    var ghost = ev.cloneNode(true);
+    ghost.className = "drag-ghost";
+    ghost.style.width = box.width + "px";
+    ghost.style.height = box.height + "px";
+    ghost.style.left = box.left + "px";
+    ghost.style.top = box.top + "px";
+    ghost.style.setProperty("--c", ev.style.getPropertyValue("--c") || "");
+    document.body.appendChild(ghost);
+    ev.classList.add("dragging");
+    document.body.classList.add("is-dragging");
+    drag.ghost = ghost;
+    drag.offsetX = drag.x - box.left;
+    drag.offsetY = drag.y - box.top;
+    drag.height = box.height;
+    drag.started = true;
+    var col = ev.closest(".tg-col");
+    drag.originDate = col ? col.getAttribute("data-date") : "";
+    drag.originMinutes = (col ? parseInt(col.getAttribute("data-lo"), 10) || 0 : 0) * 60 + parseFloat(ev.style.top || "0");
+  }
+
+  function resizeTo(event) {
+    var height = Math.max(15, Math.round((event.clientY - drag.box.top) / 15) * 15);
+    var maxHeight = (drag.box.top - drag.box.top) + drag.el.parentNode.clientHeight - parseFloat(drag.el.style.top || "0");
+    height = Math.min(height, Math.max(15, Math.round(maxHeight / 15) * 15));
+    drag.newDuration = height;
+    drag.el.style.height = height + "px";
+    var col = drag.el.closest(".tg-col");
+    var lo = col ? parseInt(col.getAttribute("data-lo"), 10) || 0 : 0;
+    var startMin = lo * 60 + parseFloat(drag.el.style.top || "0");
+    drag.tip.textContent = stamp("", startMin + height).trim() + " · " + height + " min";
+    drag.tip.style.left = (drag.box.left + drag.box.width / 2) + "px";
+    drag.tip.style.top = (drag.box.top + height + 6) + "px";
+  }
+
+  function move(event) {
+    if (!drag.started) {
+      if (Math.abs(event.clientX - drag.x) < 6 && Math.abs(event.clientY - drag.y) < 6) { return; }
+      begin(event);
+    }
+    if (drag.mode === "resize") { resizeTo(event); return; }
+    drag.ghost.style.left = (event.clientX - drag.offsetX) + "px";
+    drag.ghost.style.top = (event.clientY - drag.offsetY) + "px";
+
+    var under = document.elementFromPoint(event.clientX, event.clientY);
+    var col = under && under.closest ? under.closest(".tg-col") : null;
+    if (!col) { return; }
+
+    var minutes = minutesAt(col, event.clientY - drag.offsetY + drag.height / 2);
+    var lo = parseInt(col.getAttribute("data-lo"), 10) || 0;
+    var maxMinutes = lo * 60 + col.clientHeight - drag.height;
+    minutes = Math.max(lo * 60, Math.min(minutes, maxMinutes));
+
+    if (drag.mark && drag.mark.parentNode !== col) { drag.mark.remove(); drag.mark = null; }
+    if (!drag.mark) {
+      drag.mark = document.createElement("div");
+      drag.mark.className = "drop-mark";
+      drag.mark.innerHTML = "<span></span>";
+    }
+    drag.mark.style.top = (minutes - lo * 60) + "px";
+    drag.mark.style.height = drag.height + "px";
+    drag.mark.querySelector("span").textContent = stamp("", minutes).trim();
+    if (drag.mark.parentNode !== col) { col.appendChild(drag.mark); }
+
+    var previous = grid.querySelector(".tg-col.drop-over");
+    if (previous && previous !== col) { previous.classList.remove("drop-over"); }
+    col.classList.add("drop-over");
+
+    drag.target = { date: col.getAttribute("data-date"), minutes: minutes };
+    drag.sameSlot = drag.originDate === col.getAttribute("data-date") && drag.originMinutes === minutes;
+  }
+
+  function cleanup() {
+    if (!drag) { return; }
+    if (drag.ghost) { drag.ghost.remove(); }
+    if (drag.mark) { drag.mark.remove(); }
+    if (drag.el) { drag.el.classList.remove("dragging"); drag.el.classList.remove("resizing"); }
+    if (drag.tip) { drag.tip.remove(); }
+    var over = grid.querySelector(".tg-col.drop-over");
+    if (over) { over.classList.remove("drop-over"); }
+    document.body.classList.remove("is-dragging");
+  }
+
+  function refreshGrid() {
+    fetch(location.href, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (res) { return res.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var fresh = doc.querySelector(".tg"), old = document.querySelector(".tg");
+        if (fresh && old) { old.replaceWith(fresh); }
+        var freshAgenda = doc.querySelector(".agenda"), oldAgenda = document.querySelector(".agenda");
+        if (freshAgenda && oldAgenda) { oldAgenda.replaceWith(freshAgenda); }
+      })
+      .catch(function () { location.reload(); });
+  }
+
+  function drop() {
+    var d = drag;
+    cleanup();
+    drag = null;
+    suppressClick = true;
+    setTimeout(function () { suppressClick = false; }, 60);
+    if (!d || !d.started) { return; }
+
+    if (d.mode === "resize") {
+      if (!d.newDuration || d.newDuration === Math.round(d.origHeight / 15) * 15) {
+        d.el.style.height = d.origHeight + "px";
+        return;
+      }
+      var size = new URLSearchParams();
+      size.set("csrf", csrfField ? csrfField.value : "");
+      size.set("duration_min", d.newDuration);
+      fetch("/admin/classes/" + d.id + "/resize", {
+        method: "POST", body: size, credentials: "same-origin",
+        headers: { "X-Requested-With": "fetch" }
+      })
+        .then(function (res) { return res.json().then(function (json) { return { ok: res.ok, json: json }; }); })
+        .then(function (result) {
+          window.sbToast(result.json.message || (result.ok ? "Updated." : "Could not change the length."),
+                         result.ok ? "ok" : "bad");
+          if (result.ok) { refreshGrid(); } else { d.el.style.height = d.origHeight + "px"; }
+        })
+        .catch(function () {
+          d.el.style.height = d.origHeight + "px";
+          window.sbToast("连接中断，请再试一次", "bad");
+        });
+      return;
+    }
+
+    if (!d.target || d.sameSlot) { return; }
+
+    var body = new URLSearchParams();
+    body.set("csrf", csrfField ? csrfField.value : "");
+    body.set("starts_at", stamp(d.target.date, d.target.minutes));
+
+    fetch("/admin/classes/" + d.id + "/move", {
+      method: "POST", body: body, credentials: "same-origin",
+      headers: { "X-Requested-With": "fetch" }
+    })
+      .then(function (res) { return res.json().then(function (json) { return { ok: res.ok, json: json }; }); })
+      .then(function (result) {
+        window.sbToast(result.json.message || (result.ok ? "Moved." : "Could not move this class."),
+                       result.ok ? "ok" : "bad");
+        if (result.ok) { refreshGrid(); }
+      })
+      .catch(function () { window.sbToast("连接中断，请再试一次", "bad"); });
+  }
+
+  // links are draggable by default; the browser would start a native drag and
+  // swallow every pointermove, so turn it off for the grid
+  grid.addEventListener("dragstart", function (event) { event.preventDefault(); });
+
+  grid.addEventListener("pointerdown", function (event) {
+    if (event.button !== 0) { return; }
+    var ev = event.target.closest(".tg-ev");
+    if (!ev) { return; }
+    var box = ev.getBoundingClientRect();
+    drag = {
+      el: ev, x: event.clientX, y: event.clientY, started: false, target: null,
+      mode: event.clientY > box.bottom - 10 ? "resize" : "move",
+      id: (ev.getAttribute("href") || "").split("/").pop()
+    };
+  });
+
+  document.addEventListener("pointermove", function (event) {
+    if (!drag) { return; }
+    if (event.cancelable && drag.started) { event.preventDefault(); }
+    move(event);
+  }, { passive: false });
+
+  document.addEventListener("pointerup", function () {
+    if (!drag) { return; }
+    if (drag.started) { drop(); } else { drag = null; }
+  });
+
+  document.addEventListener("pointercancel", function () {
+    cleanup();
+    drag = null;
+  });
+
+  // a finished drag must not turn into a click on whatever is under the cursor
+  document.addEventListener("click", function (event) {
+    if (suppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+})();
+
+// ---------------------------------------------------------------------------
+// Live seat counts: the week grid and the front desk poll a tiny JSON payload,
+// so a booking that lands on someone's phone shows up without a refresh.
+// ---------------------------------------------------------------------------
+(function () {
+  var grid = document.querySelector(".tg");
+  var cards = document.querySelectorAll("[data-class]");
+  if (!grid && !cards.length) { return; }
+
+  var week = "";
+  var firstCol = document.querySelector(".tg-col[data-date]");
+  if (firstCol) { week = firstCol.getAttribute("data-date"); }
+
+  var title = document.querySelector(".pagehead h1");
+  var badge = document.createElement("span");
+  badge.className = "live";
+  badge.innerHTML = "<i></i>LIVE";
+  badge.title = "Updates every 15 seconds";
+  if (title) { title.appendChild(badge); }
+
+  function flash(el) {
+    el.classList.remove("live-flash");
+    void el.offsetWidth;
+    el.classList.add("live-flash");
+    setTimeout(function () { el.classList.remove("live-flash"); }, 1400);
+  }
+
+  function apply(data) {
+    var g = document.querySelector(".tg");
+    Object.keys(data).forEach(function (id) {
+      var d = data[id];
+
+      var link = g ? g.querySelector('.tg-ev[href$="/' + id + '"]') : null;
+      if (link) {
+        var small = link.querySelector("small");
+        if (small) {
+          var before = small.textContent;
+          var head = d.b + "/" + d.c + (d.w ? " +" + d.w : "");
+          var after = before.replace(/^\d+\/\d+( \+?\d+)?/, head);
+          if (after !== before) { small.textContent = after; flash(small); }
+        }
+        link.classList.toggle("full", d.left <= 0);
+      }
+
+      var card = document.querySelector('[data-class="' + id + '"]');
+      if (card) {
+        var pill = card.querySelector(".pill");
+        if (pill) {
+          var want = d.b + " / " + d.c;
+          if (pill.textContent.trim() !== want) { pill.textContent = want; flash(pill); }
+          pill.classList.toggle("bad", d.left <= 0);
+          pill.classList.toggle("brand", d.left > 0);
+        }
+      }
+    });
+  }
+
+  var timer = 0;
+  function poll() {
+    if (document.hidden) { timer = setTimeout(poll, 15000); return; }
+    var url = "/admin/live" + (week ? "?week=" + week : "");
+    fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (res) { if (!res.ok) { throw new Error("http"); } return res.json(); })
+      .then(function (data) {
+        if (badge) { badge.classList.remove("off"); }
+        apply(data.classes || {});
+        timer = setTimeout(poll, 15000);
+      })
+      .catch(function () {
+        if (badge) { badge.classList.add("off"); }
+        timer = setTimeout(poll, 30000);
+      });
+  }
+
+  timer = setTimeout(poll, 1500);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) { clearTimeout(timer); poll(); }
+  });
+})();
+
+// ---------------------------------------------------------------------------
+// Front desk: one box to find anyone booked in today and check them in.
+// ---------------------------------------------------------------------------
+(function () {
+  var desk = document.getElementById("desk");
+  var input = document.getElementById("desk-q");
+  var list = document.getElementById("desk-results");
+  if (!desk || !input || !list) { return; }
+
+  var TEXT = {
+    none: desk.getAttribute("data-none") || "Nobody matches",
+    done: desk.getAttribute("data-done") || "Checked in",
+    act: desk.getAttribute("data-act") || "Present"
+  };
+  var csrfField = document.querySelector('input[name="csrf"]');
+  var shown = [], active = 0;
+
+  function rows() { return [].slice.call(document.querySelectorAll("[data-booking]")); }
+  function statusOf(row) { return row.getAttribute("data-status") || "booked"; }
+
+  function find(query) {
+    var q = query.trim().toLowerCase();
+    if (!q) { return []; }
+    return rows().filter(function (row) {
+      var name = (row.getAttribute("data-name") || "").toLowerCase();
+      var mail = (row.getAttribute("data-email") || "").toLowerCase();
+      return name.indexOf(q) !== -1 || mail.indexOf(q) !== -1;
+    });
+  }
+
+  function paint() {
+    [].slice.call(list.children).forEach(function (li, i) {
+      li.classList.toggle("on", i === active);
+      if (i === active) { li.scrollIntoView({ block: "nearest" }); }
+    });
+  }
+
+  function render(query) {
+    shown = find(query);
+    active = 0;
+    list.innerHTML = "";
+    if (!query.trim()) { list.hidden = true; return; }
+    list.hidden = false;
+    if (!shown.length) {
+      var empty = document.createElement("div");
+      empty.className = "desk-none";
+      empty.textContent = TEXT.none;
+      list.appendChild(empty);
+      return;
+    }
+    shown.forEach(function (row, i) {
+      var done = statusOf(row) === "attended";
+      var li = document.createElement("li");
+      if (done) { li.className = "done"; }
+      li.innerHTML = '<span class="who"><b></b><small></small></span><span class="go"></span>';
+      li.querySelector("b").textContent = row.getAttribute("data-name") || "";
+      li.querySelector("small").textContent =
+        (row.getAttribute("data-label") || "") + " · " + (row.getAttribute("data-email") || "");
+      li.querySelector(".go").textContent = done ? TEXT.done : TEXT.act;
+      li.addEventListener("mouseenter", function () { active = i; paint(); });
+      li.addEventListener("click", function () { act(row); });
+      list.appendChild(li);
+    });
+    paint();
+  }
+
+  function refreshCard(classId) {
+    return fetch(location.href, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (res) { return res.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var fresh = doc.querySelector('[data-class="' + classId + '"]');
+        var old = document.querySelector('[data-class="' + classId + '"]');
+        if (fresh && old) { old.replaceWith(fresh); }
+      })
+      .catch(function () { location.reload(); });
+  }
+
+  function act(row) {
+    var id = row.getAttribute("data-booking");
+    var classId = row.getAttribute("data-class");
+    var next = statusOf(row) === "attended" ? "booked" : "attended";
+    var body = new FormData();
+    body.set("csrf", csrfField ? csrfField.value : "");
+    body.set("status", next);
+    row.classList.add("busy");
+    fetch("/admin/bookings/" + id + "/mark", {
+      method: "POST", body: body, credentials: "same-origin",
+      headers: { "X-Requested-With": "fetch" }
+    })
+      .then(function (res) { return res.json().then(function (json) { return { ok: res.ok, json: json }; }); })
+      .then(function (result) {
+        window.sbToast(result.json.message || TEXT.done, result.ok ? "ok" : "bad");
+        if (!result.ok) { row.classList.remove("busy"); return; }
+        return refreshCard(classId).then(function () {
+          if (input.value.trim()) { render(input.value); }
+        });
+      })
+      .catch(function () {
+        row.classList.remove("busy");
+        window.sbToast("连接中断，请再试一次", "bad");
+      });
+  }
+
+  input.addEventListener("input", function () { render(input.value); });
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowDown") { event.preventDefault(); active = Math.min(active + 1, shown.length - 1); paint(); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); active = Math.max(active - 1, 0); paint(); }
+    else if (event.key === "Enter") {
+      event.preventDefault();
+      if (shown[active]) { act(shown[active]); }
+    } else if (event.key === "Escape") {
+      input.value = "";
+      render("");
+      input.blur();
+    }
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) { return; }
+    if (event.target.closest("input, textarea, select, [contenteditable]")) { return; }
+    event.preventDefault();
+    input.focus();
+    input.select();
+  });
+})();

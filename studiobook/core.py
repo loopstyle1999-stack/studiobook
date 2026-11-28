@@ -510,6 +510,29 @@ class Studio:
             self.db.commit()
         return {"refunded": len(booked)}, 200
 
+    def move_class(self, class_id, starts_at):
+        """Move a class to another day and time (drag and drop on the week grid)."""
+        start = parse_dt(starts_at)
+        if start is None:
+            return err("a valid starts_at (YYYY-MM-DD HH:MM) is required", 400, "e_class_invalid")
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM classes WHERE id = ?", (class_id,)).fetchone() is None:
+                return err("class not found", 404, "e_not_found")
+            self.db.execute("UPDATE classes SET starts_at = ? WHERE id = ?", (start.strftime(FMT), class_id))
+            self.db.commit()
+        return {"id": class_id, "starts_at": start.strftime(FMT)}, 200
+
+    def resize_class(self, class_id, duration_min):
+        """Change how long a class runs (drag the bottom edge on the week grid)."""
+        if not is_int(duration_min) or not 5 <= duration_min <= 600:
+            return err("duration must be 5 to 600 minutes", 400, "e_duration")
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM classes WHERE id = ?", (class_id,)).fetchone() is None:
+                return err("class not found", 404, "e_not_found")
+            self.db.execute("UPDATE classes SET duration_min = ? WHERE id = ?", (duration_min, class_id))
+            self.db.commit()
+        return {"id": class_id, "duration_min": duration_min}, 200
+
     def list_classes(self, start=None, end=None, type_id=None, instructor=None):
         """Classes with counts. `start`/`end` are 'YYYY-MM-DD HH:MM' strings (end is exclusive)."""
         where, params = [], []
