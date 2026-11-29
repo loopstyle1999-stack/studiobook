@@ -8,12 +8,25 @@
 <meta name="theme-color" content="#14120d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{{ studio_name }}">
+<meta name="csrf" content="{{ csrf }}">
 <link rel="manifest" href="{{ url_for('manifest') }}">
 <link rel="icon" href="{{ url_for('static', filename='icon-192.png') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
+<canvas id="flow-bg" aria-hidden="true"></canvas>
+<div id="pet" class="pet" aria-hidden="true">
+  <div class="pet-body">
+    <div class="pet-face">
+      <span class="pet-eye left"></span>
+      <span class="pet-eye right"></span>
+      <span class="pet-mouth"></span>
+    </div>
+  </div>
+  <div class="pet-shadow"></div>
+  <div class="pet-msg" hidden></div>
+</div>
 <header class="top"><div class="in">
   <a class="brand" href="{{ url_for('index') }}"><i></i>{{ brand }}</a>
   <div class="row center" style="gap:.6rem">{% block topright %}{% endblock %}</div>
@@ -40,5 +53,6 @@
 </main>
 {% block tabbar %}{% endblock %}
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='flow.js') }}"></script>
 </body>
 </html>

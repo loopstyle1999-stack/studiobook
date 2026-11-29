@@ -7,6 +7,15 @@
 </div>
 
 <div id="schedule" data-swap>
+{% for p in d.promotions %}
+<div class="promo-banner" role="status">
+  <span>{{ t('promoted_banner', title=p.title, when=day_label(p.starts_at) ~ ' ' ~ hhmm(p.starts_at)) }}</span>
+  <form method="post" data-async action="{{ url_for('member_dismiss_promotion', booking_id=p.booking_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+    <button class="ghost sm">{{ t('dismiss') }}</button>
+  </form>
+</div>
+{% endfor %}
 <details class="calwrap" id="cal" open>
   <summary>
     <b>{{ cal.chosen_label }}</b>

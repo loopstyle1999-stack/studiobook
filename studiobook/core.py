@@ -585,8 +585,9 @@ class Studio:
             purchase = self._charge(w["member_id"], cls["starts_at"][:10])
             if purchase is None:
                 continue
-            self.db.execute("INSERT INTO bookings (member_id, class_id, created_at, purchase_id) VALUES (?, ?, ?, ?)",
-                            (w["member_id"], class_id, self._stamp(), purchase["id"]))
+            stamp = self._stamp()
+            self.db.execute("INSERT INTO bookings (member_id, class_id, created_at, purchase_id, promoted_at) VALUES (?, ?, ?, ?, ?)",
+                            (w["member_id"], class_id, stamp, purchase["id"], stamp))
             self._log(w["member_id"], 0 if purchase["kind"] == "unlimited" else -1, "promoted")
             self.db.execute("DELETE FROM waitlist WHERE id = ?", (w["id"],))
             taken += 1
@@ -754,20 +755,103 @@ class Studio:
             (member_id, now.strftime(FMT)))
         log = self.rows("SELECT * FROM credit_log WHERE member_id = ? ORDER BY id DESC LIMIT 15", (member_id,))
         my_bookings = self.rows(
-            """SELECT b.id AS booking_id, c.id, c.title, c.starts_at, c.duration_min, c.instructor, t.color
+            """SELECT b.id AS booking_id, b.promoted_at, c.id, c.title, c.starts_at, c.duration_min, c.instructor, t.color
                FROM bookings b JOIN classes c ON c.id = b.class_id LEFT JOIN class_types t ON t.id = c.type_id
                WHERE b.member_id = ? AND c.starts_at >= ? ORDER BY c.starts_at""", (member_id, now.strftime(FMT)))
         for b in my_bookings:
             b["can_cancel"] = (parse_dt(b["starts_at"]) - now).total_seconds() / 3600 >= cutoff
             b["color"] = b["color"] or DEFAULT_COLOR
+        promotions = self.rows(
+            """SELECT b.id AS booking_id, b.promoted_at, c.id AS class_id, c.title, c.starts_at
+               FROM bookings b JOIN classes c ON c.id = b.class_id
+               WHERE b.member_id = ? AND b.promoted_at != '' AND b.promotion_seen = 0 AND c.starts_at >= ?
+               ORDER BY c.starts_at""",
+            (member_id, now.strftime(FMT)))
         plans = [p for p in self.list_purchases(member_id) if p["status"] == "active"]
         today = self.today().isoformat()
         for p in plans:
             p["active_now"] = (p["starts_on"] <= today and (not p["expires_on"] or p["expires_on"] >= today)
                                and (p["kind"] == "unlimited" or p["credits_left"] > 0))
-        return {"member": member, "upcoming": upcoming, "my_bookings": my_bookings, "history": history, "log": log,
-                "cutoff": cutoff, "window_days": self.window_days(), "plans": plans,
-                "types": self.list_types(active_only=True)}
+        return {"member": member, "upcoming": upcoming, "my_bookings": my_bookings, "promotions": promotions,
+                "history": history, "log": log, "cutoff": cutoff, "window_days": self.window_days(),
+                "plans": plans, "types": self.list_types(active_only=True)}
+
+    def dismiss_promotion(self, booking_id, member_id):
+        """Mark a waitlist-promotion notification banner as seen by the member."""
+        with self.lock:
+            cur = self.db.execute(
+                "UPDATE bookings SET promotion_seen = 1 WHERE id = ? AND member_id = ?",
+                (booking_id, member_id))
+            self.db.commit()
+        if cur.rowcount == 0:
+            return err("booking not found", 404, "e_not_found")
+        return {"id": booking_id}, 200
+
+    # ------------------------------------------------------------------- pet
+    PET_XP_PER_LEVEL = 40
+    PET_MAX_LEVEL = 9
+
+    def _pet_row(self, member_id):
+        row = self.row("SELECT * FROM pets WHERE member_id = ?", (member_id,))
+        if row is None:
+            self.db.execute("INSERT INTO pets (member_id, created_at) VALUES (?, ?)", (member_id, self._stamp()))
+            self.db.commit()
+            row = self.row("SELECT * FROM pets WHERE member_id = ?", (member_id,))
+        return row
+
+    def pet(self, member_id):
+        """The member's studio companion: level, streak, treats. Created on first look."""
+        with self.lock:
+            row = self._pet_row(member_id)
+        xp = int(row["xp"] or 0)
+        level = min(self.PET_MAX_LEVEL, 1 + xp // self.PET_XP_PER_LEVEL)
+        into = xp % self.PET_XP_PER_LEVEL
+        today = self.today().isoformat()
+        return {
+            "level": level,
+            "xp": xp,
+            "xp_into": into,
+            "xp_need": self.PET_XP_PER_LEVEL,
+            "treats": int(row["treats"] or 0),
+            "streak": int(row["streak"] or 0),
+            "checked_today": row["last_checkin"] == today,
+            "fed_today": row["last_fed"] == today,
+            "max_level": level >= self.PET_MAX_LEVEL,
+        }
+
+    def pet_checkin(self, member_id):
+        """Once a day: one treat, a little xp, and the streak keeps counting."""
+        today = self.today()
+        with self.lock:
+            row = self._pet_row(member_id)
+            if row["last_checkin"] == today.isoformat():
+                return err("already checked in today", 409, "e_pet_checked")
+            yesterday = (today - timedelta(days=1)).isoformat()
+            streak = (int(row["streak"] or 0) + 1) if row["last_checkin"] == yesterday else 1
+            self.db.execute(
+                "UPDATE pets SET xp = xp + 6, treats = treats + 1, streak = ?, last_checkin = ? WHERE member_id = ?",
+                (streak, today.isoformat(), member_id))
+            self.db.commit()
+            # every full week of check-ins pays for a class
+            reward = 0
+            if streak % 7 == 0:
+                self.add_credits(member_id, 1, note="pet_streak")
+                reward = 1
+            state = self.pet(member_id)
+        return {"pet": state, "gained": 1, "streak": streak, "reward": reward}, 200
+
+    def pet_feed(self, member_id):
+        """Spend a treat: the fastest way to level up."""
+        with self.lock:
+            row = self._pet_row(member_id)
+            if int(row["treats"] or 0) < 1:
+                return err("no treats left: check in to earn one", 409, "e_pet_no_treats")
+            self.db.execute(
+                "UPDATE pets SET treats = treats - 1, xp = xp + 10, last_fed = ? WHERE member_id = ?",
+                (self.today().isoformat(), member_id))
+            self.db.commit()
+            state = self.pet(member_id)
+        return {"pet": state}, 200
 
     # ---------------------------------------------------------------- reports
     def report(self, month):

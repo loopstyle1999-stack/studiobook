@@ -3,7 +3,22 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.5 — multi-institution, class codes, student web app, admin dashboard.
+**Status:** v0.6 — paper-and-ink redesign, live front desk, drag-and-drop scheduling,
+waitlist promotions, check-in passes, and a studio pet.
+
+## What's new in 0.6
+
+- **Redesigned** around warm paper, ink type and a single vermilion accent, in light and dark.
+- **Moves like an app**: day and filter switching happen in place, bookings post in the
+  background, pages cross-fade, and `Ctrl/Cmd + K` jumps anywhere in the admin.
+- **A week grid you can touch**: drag a class to another slot, drag its bottom edge to
+  change its length. Seat counts refresh on their own every 15 seconds.
+- **Front desk**: one box to find anyone booked today and check them in with `Enter`.
+- **Waitlist promotions** now tell the student they got the seat, and every booking
+  carries an `SB-...` check-in pass the desk can type in.
+- **A studio pet**: a daily check-in earns a treat, feeding raises affinity, levels
+  unlock a scarf and a crest, and a seven-day streak pays for a class.
+- Reports gained month-over-month deltas and PNG export.
 
 ## What it does
 

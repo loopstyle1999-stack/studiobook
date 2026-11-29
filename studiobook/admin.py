@@ -322,7 +322,8 @@ def register(app, studio, password_ok, admin_enabled):
     @admin_page
     def admin_reports():
         month = request.args.get("month") or studio.today().strftime("%Y-%m")
-        return render_template("admin_reports.html", r=studio.report(month), page="reports")
+        r = studio.report(month)
+        return render_template("admin_reports.html", r=r, prev=studio.report(r["prev"]), page="reports")
 
     @app.get("/admin/export/members.csv")
     @admin_page

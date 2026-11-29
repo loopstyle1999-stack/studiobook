@@ -730,6 +730,84 @@ class MemberAppTests(Base):
         member = self.studio.member(self.created["id"])
         self.assertEqual((member["name"], member["phone"], member["notes"]), ("Amy C", "0912", "private note"))
 
+    def test_waitlist_promotion_banner_and_dismiss(self):
+        c = self.studio.add_class("Pilates", "2026-11-22 10:00", 1, 60, "Joy", None)[0]["id"]
+        bob = self.studio.add_member("Bob", "bob@x.com", 2)[0]["id"]
+        b_id = self.studio.book(bob, c)[0]["id"]
+        self.studio.join_waitlist(self.created["id"], c, member_self=True)
+        res, status = self.studio.cancel(b_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(res["promoted_member_ids"], [self.created["id"]])
+
+        home = self.page("/me?day=2026-11-22", client=self.me)
+        self.assertIn("Moved from the waitlist to Pilates", home)
+        bookings = self.page("/me/bookings", client=self.me)
+        self.assertIn("Promoted", bookings)
+
+        booking_id = self.studio.portal(self.created["id"])["promotions"][0]["booking_id"]
+        after = self.form(f"/me/promotions/{booking_id}/dismiss", client=self.me, next="/me?day=2026-11-22")
+        self.assertNotIn("Moved from the waitlist to Pilates", after)
+
+    def test_pet_checkin_and_feed(self):
+        state = self.me.get("/me/pet").get_json()
+        self.assertEqual((state["level"], state["treats"], state["xp"]), (1, 0, 0))
+        self.assertFalse(state["checked_today"])
+        self.assertIn("checkin", state["labels"])
+
+        first = self.me.post("/me/pet/checkin", data={"csrf": self.csrf(self.me)})
+        self.assertEqual(first.status_code, 200)
+        body = first.get_json()
+        self.assertEqual(body["pet"]["treats"], 1)
+        self.assertEqual(body["pet"]["streak"], 1)
+        self.assertTrue(body["pet"]["checked_today"])
+
+        again = self.me.post("/me/pet/checkin", data={"csrf": self.csrf(self.me)})
+        self.assertEqual(again.status_code, 409)
+
+        fed = self.me.post("/me/pet/feed", data={"csrf": self.csrf(self.me)})
+        self.assertEqual(fed.status_code, 200)
+        self.assertEqual(fed.get_json()["pet"]["treats"], 0)
+        self.assertEqual(fed.get_json()["pet"]["xp"], 16)
+
+        empty = self.me.post("/me/pet/feed", data={"csrf": self.csrf(self.me)})
+        self.assertEqual(empty.status_code, 409)
+        self.assertIn("treats", empty.get_json()["message"])
+
+    def test_pet_streak_of_seven_pays_a_credit(self):
+        mid = self.created["id"]
+        self.me.get("/me/pet")          # the row is created on first look
+        self.studio.db.execute(
+            "UPDATE pets SET streak = 6, xp = 36, last_checkin = ? WHERE member_id = ?", ("2026-11-19", mid))
+        self.studio.db.commit()
+        before = self.studio.balances().get(mid, {}).get("credits", 0)
+
+        res = self.me.post("/me/pet/checkin", data={"csrf": self.csrf(self.me)})
+        self.assertEqual(res.status_code, 200)
+        body = res.get_json()
+        self.assertEqual(body["streak"], 7)
+        self.assertEqual(body["reward"], 1)
+        self.assertIn("streak", body["message"].lower())
+
+        after = self.studio.balances().get(mid, {}).get("credits", 0)
+        self.assertEqual(after, before + 1)
+
+    def test_checkin_pass_matches_admin_today_desk_code(self):
+        self.form("/me/book", client=self.me, class_id="1", do="book", next="/me?day=2026-11-21")
+        bookings = self.page("/me/bookings", client=self.me)
+        m = re.search(r"SB-1-[0-9A-F]{6}", bookings)
+        self.assertIsNotNone(m)
+        code = m.group(0)
+        self.assertIn("<svg", bookings)
+
+        self.now[0] = datetime(2026, 11, 21, 8, 0)
+        self.login()
+        today_html = self.page("/admin/today")
+        self.assertIn(f'data-code="{code}"', today_html)
+
+        reports_html = self.page("/admin/reports?month=2026-11")
+        self.assertIn("export-chart-png", reports_html)
+        self.assertIn("vs prev", reports_html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -262,6 +262,69 @@ tbody tr:hover td { background: color-mix(in srgb, var(--text) 3.5%, transparent
 }
 .flash.ok { border-left-color: var(--ok); color: var(--ok); }
 .flash.error { border-left-color: var(--bad); color: var(--bad); }
+.promo-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  padding: .7rem .9rem; margin-bottom: .9rem; border: var(--rule); border-left: 3px solid var(--ok);
+  background: var(--surface); font-size: .86rem; font-weight: 500;
+}
+.promo-banner form { flex: none; }
+
+/* ---- Paper & Ink visual polish ---- */
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.card, .cls, .cls2, .promo-banner, .calwrap > summary {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .card, .cls, .cls2, .promo-banner, .calwrap > summary {
+    box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 5%, transparent);
+  }
+}
+.kpi { position: relative; transition: background .18s var(--ease); }
+.kpi:hover { background: color-mix(in srgb, var(--text) 2%, var(--surface)); }
+.kpi-delta {
+  display: inline-flex; align-items: baseline; gap: .3rem; margin-top: .45rem;
+  font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  padding: .1rem .4rem; border-radius: 2px; border: 1px solid var(--line);
+}
+.kpi-delta.up { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+.kpi-delta.down { color: var(--bad); background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+.kpi-delta small { font-weight: 500; opacity: .8; font-size: .62rem; }
+
+/* ---- Student check-in pass ---- */
+.cls-card { margin-bottom: .6rem; }
+.cls-card .cls { margin-bottom: 0; }
+.pass-wrap {
+  border: var(--rule); border-top: 0; border-left: 3px solid var(--c, var(--brand));
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+}
+.pass-toggle {
+  list-style: none; cursor: pointer; padding: .42rem .9rem; font-size: .72rem;
+  font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  display: flex; align-items: center; gap: .4rem; user-select: none;
+  transition: color .15s var(--ease), background .15s var(--ease);
+}
+.pass-toggle::-webkit-details-marker { display: none; }
+.pass-toggle:hover { color: var(--text); background: color-mix(in srgb, var(--text) 3%, transparent); }
+.pass-toggle::after { content: "+"; margin-left: auto; font-size: .9rem; font-weight: 400; }
+.pass-wrap[open] .pass-toggle::after { content: "−"; }
+.pass-card {
+  display: flex; align-items: center; gap: 1rem; padding: .85rem .95rem;
+  border-top: 1px dashed var(--line); background: var(--surface);
+}
+.pass-qr {
+  flex: none; padding: .35rem; border: 1px solid var(--text); background: var(--surface);
+  color: var(--text); line-height: 0;
+}
+.pass-info { min-width: 0; }
+.pass-label { font-size: .66rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 700; }
+.pass-code { font-size: 1.08rem; margin: .2rem 0; color: var(--text); }
+
+/* ---- Week grid keyboard scheduling ---- */
+.tg-ev.kbd-selected {
+  z-index: 7; outline: 2px solid var(--brand); outline-offset: 1px;
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+  box-shadow: 0 8px 24px rgba(22, 19, 14, .2);
+}
 .empty { color: var(--muted); text-align: center; padding: 1.8rem 0; font-size: .88rem; }
 .list > * { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem 0; border-bottom: var(--rule); }
 .list > *:last-child { border-bottom: 0; }
@@ -610,26 +673,7 @@ dialog .x:hover { background: none; color: var(--brand); }
    Slow drifting light, scroll reveals, counting numbers, sweeping meters.
    Everything degrades to a static page under prefers-reduced-motion.
    ========================================================================= */
-body::before {
-  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
-  background-image:
-    radial-gradient(38% 42% at 18% 22%, rgba(191, 67, 39, .10), transparent 70%),
-    radial-gradient(44% 40% at 82% 16%, rgba(112, 132, 104, .10), transparent 72%),
-    radial-gradient(52% 48% at 52% 88%, rgba(206, 168, 104, .13), transparent 70%);
-  animation: drift 34s ease-in-out infinite;
-}
-@media (prefers-color-scheme: dark) {
-  body::before {
-    background-image:
-      radial-gradient(38% 42% at 18% 22%, rgba(232, 103, 74, .16), transparent 70%),
-      radial-gradient(44% 40% at 82% 16%, rgba(143, 199, 154, .08), transparent 72%),
-      radial-gradient(52% 48% at 52% 88%, rgba(224, 176, 98, .10), transparent 70%);
-  }
-}
-@keyframes drift {
-  0%   { transform: translate3d(-3%, -2%, 0) scale(1.04); }
-  50%  { transform: translate3d(3%, 2%, 0) scale(1.12); }
-  100% { transform: translate3d(-3%, -2%, 0) scale(1.04); }
+
 }
 
 /* the sidebar lets the light through */
@@ -683,7 +727,6 @@ dialog[open] { animation: pop .32s var(--ease) both; }
 .btn:active, button:active { transform: translateY(1px) scale(.995); }
 
 @media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
   .reveal { opacity: 1; }
 }
 
@@ -958,3 +1001,173 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .desk-results li.done .go { color: var(--ok); }
 .desk-results li.done .who b { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .65; }
 .desk-none { padding: 1rem .85rem; color: var(--muted); font-size: .85rem; }
+
+
+/* =========================================================================
+   Flowing background canvas + interactive pet
+   ========================================================================= */
+
+/* ---- flowing canvas background ---- */
+#flow-bg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  width: 100vw; height: 100vh;
+}
+
+/* ---- interactive pet mascot ---- */
+.pet {
+  /* lives in the left gutter, never on top of the 720px column */
+  position: fixed; bottom: 40px; left: max(24px, calc(50% - 452px)); z-index: 9998;
+  cursor: pointer; user-select: none; touch-action: none;
+  transition: left .1s linear;
+  filter: drop-shadow(0 2px 6px rgba(22, 19, 14, .15));
+  pointer-events: none;              /* the wrapper must never eat a tap */
+}
+.pet-body { pointer-events: auto; }  /* only the blob itself is clickable */
+.pet[data-state="sleeping"] { cursor: default; }
+.pet-body {
+  width: 48px; height: 48px; border-radius: 50% 50% 48% 48%;
+  background: var(--text);
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+  transition: transform .15s var(--ease);
+}
+.pet-body::before, .pet-body::after {
+  content: ""; position: absolute; top: -5px; width: 11px; height: 11px;
+  background: var(--text); border-radius: 50% 50% 0 0;
+}
+.pet-body::before { left: 5px; transform: rotate(-14deg); }
+.pet-body::after { right: 5px; transform: rotate(14deg); }
+.pet-grabbed .pet-body { transform: scale(1.12) rotate(-6deg) !important; }
+.pet-bounce { animation: pet-bounce .45s var(--ease) both; }
+@keyframes pet-bounce {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.18) translateY(-6px); }
+  50% { transform: scale(0.95) translateY(2px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+.pet-face { position: relative; width: 28px; height: 20px; }
+.pet-eye {
+  --eye-h: 6px;
+  position: absolute; top: 2px; width: 6px; height: var(--eye-h);
+  background: var(--bg); border-radius: 50%;
+  transition: transform .12s ease;
+  animation: pet-blink 6s var(--ease) infinite;
+}
+@keyframes pet-blink {
+  0%, 92%, 100% { height: var(--eye-h); }
+  95% { height: 1px; }
+}
+.pet-eye.left { left: 3px; }
+.pet-eye.right { right: 3px; }
+.pet[data-state="sleeping"] .pet-eye {
+  height: 2px; border-radius: 1px; top: 5px; animation: none;
+}
+.pet-mouth {
+  position: absolute; bottom: 0; left: 50%; width: 6px; height: 3px;
+  margin-left: -3px; border-radius: 0 0 3px 3px;
+  background: var(--bg); opacity: .5;
+  transition: all .15s var(--ease);
+}
+.pet-mouth.smile {
+  width: 10px; height: 5px; margin-left: -5px;
+  border-radius: 0 0 6px 6px; opacity: .7;
+}
+.pet-shadow {
+  width: 36px; height: 6px; border-radius: 50%;
+  background: rgba(22, 19, 14, .10); margin: 2px auto 0;
+  transition: transform .2s var(--ease);
+}
+@media (prefers-color-scheme: dark) {
+  .pet-shadow { background: rgba(0, 0, 0, .25); }
+}
+
+.pet-msg {
+  position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--text); border-radius: 2px;
+  padding: .28rem .6rem; font-size: .74rem; font-weight: 600;
+  white-space: nowrap; color: var(--text); box-shadow: var(--shadow-lg);
+  animation: pet-msg-in .3s var(--ease) both;
+  pointer-events: none;
+}
+.pet-msg::after {
+  content: ""; position: absolute; bottom: -5px; left: 50%; margin-left: -4px;
+  border: 4px solid transparent; border-top-color: var(--text);
+}
+.pet-msg-out { animation: pet-msg-out .3s var(--ease) both; }
+@keyframes pet-msg-in { from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(.9); } }
+@keyframes pet-msg-out { to { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(.95); } }
+
+
+/* docked into the top bar: in flow, so it can never cover anything */
+.pet[data-dock="inline"] {
+  position: relative; left: auto; bottom: auto; z-index: auto;
+  display: inline-flex; align-items: center; margin: 0 .1rem 0 .35rem;
+  filter: none; transition: none;
+}
+.pet[data-dock="inline"] .pet-body { width: 32px; height: 32px; }
+.pet[data-dock="inline"] .pet-body::before,
+.pet[data-dock="inline"] .pet-body::after { width: 8px; height: 8px; top: -3px; }
+.pet[data-dock="inline"] .pet-body::before { left: 4px; }
+.pet[data-dock="inline"] .pet-body::after { right: 4px; }
+.pet[data-dock="inline"] .pet-face { width: 19px; height: 14px; }
+.pet[data-dock="inline"] .pet-eye { --eye-h: 4px; width: 4px; top: 1px; }
+.pet[data-dock="inline"] .pet-eye.left { left: 2px; }
+.pet[data-dock="inline"] .pet-eye.right { right: 2px; }
+.pet[data-dock="inline"] .pet-mouth { width: 5px; height: 2px; margin-left: -2.5px; }
+.pet[data-dock="inline"] .pet-shadow { display: none; }
+.pet[data-dock="inline"] .pet-msg {
+  bottom: auto; top: calc(100% + 9px); left: auto; right: -6px; transform: none;
+  font-size: .66rem; padding: .2rem .45rem;
+}
+.pet[data-dock="inline"] .pet-msg::after {
+  bottom: auto; top: -5px; left: auto; right: 14px; margin-left: 0;
+  border-top-color: transparent; border-bottom-color: var(--text);
+}
+
+/* growth: vermilion collar from Lv.3, a head mark and a warm glow from Lv.5 */
+.pet[data-tier="2"] .pet-body,
+.pet[data-tier="3"] .pet-body { box-shadow: inset 0 -5px 0 var(--brand); }
+.pet[data-tier="3"] .pet-face::before {
+  content: ""; position: absolute; top: -10px; left: 50%; width: 6px; height: 6px;
+  margin-left: -3px; background: var(--brand); border-radius: 50%;
+}
+.pet[data-tier="3"] {
+  filter: drop-shadow(0 2px 6px rgba(22, 19, 14, .15)) drop-shadow(0 0 10px color-mix(in srgb, var(--brand) 30%, transparent));
+}
+.pet[data-dock="inline"][data-tier="2"] .pet-body,
+.pet[data-dock="inline"][data-tier="3"] .pet-body { box-shadow: inset 0 -4px 0 var(--brand); }
+.pet[data-dock="inline"][data-tier="3"] .pet-face::before { top: -8px; width: 5px; height: 5px; margin-left: -2.5px; }
+
+/* the card behind the pet */
+.pet-card {
+  position: absolute; bottom: calc(100% + 10px); left: 0; width: 208px;
+  background: var(--surface); border: 1px solid var(--text); border-radius: 2px;
+  padding: .75rem .8rem; box-shadow: var(--shadow-lg); pointer-events: auto;
+  text-align: left; cursor: default;
+  animation: pop .22s var(--ease) both;
+}
+.pet[data-dock="inline"] .pet-card {
+  bottom: auto; top: calc(100% + 10px); left: auto; right: 0;
+}
+.pet-card-h { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.pet-card-h b { font-family: var(--font-display); font-weight: 600; font-size: .98rem; letter-spacing: -.01em; }
+.pet-card-h span { font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.pet-bar { height: 4px; background: var(--surface-2); margin: .55rem 0 .45rem; overflow: hidden; }
+.pet-bar i { display: block; height: 100%; background: var(--brand); transition: width .45s var(--ease); }
+.pet-meta { display: flex; flex-wrap: wrap; gap: .15rem .7rem; font-size: .66rem; color: var(--muted); margin-bottom: .65rem; }
+.pet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; }
+.pet-actions button { padding: .36rem .2rem; font-size: .6rem; letter-spacing: .06em; }
+.pet-actions button:disabled { opacity: .4; cursor: default; transform: none; }
+.pet-actions button:disabled::after { display: none; }
+.pet-card.is-busy { opacity: .55; pointer-events: none; }
+
+/* below ~340px the header has no room left for it */
+@media (max-width: 339px) {
+  .pet[data-dock="inline"] { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #flow-bg { display: none !important; }
+  .pet { display: none !important; }
+}

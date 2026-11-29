@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from functools import wraps
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import flash, jsonify, redirect, render_template, request, session, url_for
 
 from .i18n import translate
 from .web import current_lang, flash_result, redirect_back, to_int
@@ -154,6 +154,49 @@ def register(app, studio, set_user_password=None):
     def member_leave(member_id, entry_id):
         flash_result(studio.leave_waitlist(entry_id, member_id=member_id), "removed_ok")
         return redirect_back("member_home")
+
+    @app.post("/me/promotions/<int:booking_id>/dismiss")
+    @member_page
+    def member_dismiss_promotion(member_id, booking_id):
+        studio.dismiss_promotion(booking_id, member_id)
+        return redirect_back("member_home")
+
+    # ------------------------------------------------------------- pet
+    @app.get("/me/pet")
+    @member_page
+    def member_pet(member_id):
+        state = studio.pet(member_id)
+        lang = current_lang()
+        state["title"] = translate(lang, "pet_name_%d" % (1 if state["level"] < 3 else (2 if state["level"] < 5 else 3)))
+        state["labels"] = {
+            "level": translate(lang, "pet_level", n=state["level"]),
+            "streak": translate(lang, "pet_streak", n=state["streak"]),
+            "treats": translate(lang, "pet_treats", n=state["treats"]),
+            "checkin": translate(lang, "pet_checkin"),
+            "checked": translate(lang, "pet_checked_today"),
+            "feed": translate(lang, "pet_feed"),
+        }
+        return jsonify(state)
+
+    @app.post("/me/pet/checkin")
+    @member_page
+    def member_pet_checkin(member_id):
+        payload, status = studio.pet_checkin(member_id)
+        if status >= 400:
+            return jsonify(ok=False, message=translate(current_lang(), payload.get("code", "error"))), status
+        lang = current_lang()
+        message = translate(lang, "pet_checked_ok")
+        if payload.get("reward"):
+            message = message + " " + translate(lang, "pet_streak_reward")
+        return jsonify(ok=True, message=message, **payload)
+
+    @app.post("/me/pet/feed")
+    @member_page
+    def member_pet_feed(member_id):
+        payload, status = studio.pet_feed(member_id)
+        if status >= 400:
+            return jsonify(ok=False, message=translate(current_lang(), payload.get("code", "error"))), status
+        return jsonify(ok=True, message=translate(current_lang(), "pet_fed_ok"), **payload)
 
     @app.post("/me/profile")
     @member_page

@@ -133,6 +133,7 @@ tenants/tenant-xxxxxxxx.db  之后新建的每个机构一个文件
 | `waitlist` | 候补队列（按 id 顺序） |
 | `purchases` | 课时包/会员卡（`credits_total` / `credits_left`） |
 | `credit_log` | 课时变动流水 |
+| `pets` | 会员的养成宠物：`xp` / `treats` / `streak` / `last_checkin` / `last_fed`，首次访问自动建行；连续打卡满 7 天自动送 1 次课时（走 `add_credits`） |
 | `plans` / `class_types` / `instructors` / `settings` | 配置类 |
 
 **课时是「买断 + 扣减」模型**：`book()` 从某个 purchase 扣 1，`cancel()` 在允许的窗口内退回。
@@ -184,6 +185,7 @@ tenants/tenant-xxxxxxxx.db  之后新建的每个机构一个文件
 | 实时座位数 | 每 15s | `GET /admin/live` 轮询，只改文本 + 闪一下 | 后台标签页暂停 |
 | 前台签到台 | `/` 聚焦输入 | 客户端筛选 `[data-booking]`，回车 POST `/mark` | — |
 | 光标聚光 | 鼠标在卡片上 | `pointermove` 设 `--mx/--my`，`.card::after` 径向渐变 | 触屏关闭 |
+| 墨晕背景 + 宠物 | 常驻（公开页） | `flow.js`：canvas 30fps 漂移；宠物宽屏悬浮在左侧留白、窄屏停靠进顶栏；点开是打卡/喂食卡片，Lv.3 起加围巾、Lv.5 起加头顶标记 | 减少动效时都隐藏 |
 
 所有动效统一在 `@media (prefers-reduced-motion: reduce)` 里降级，**新加的动效也要遵守**。
 
@@ -197,6 +199,9 @@ tenants/tenant-xxxxxxxx.db  之后新建的每个机构一个文件
 | POST | `/admin/classes/<id>/resize` | 拖底边改时长，5–600 分钟校验 |
 | GET | `/admin/live?week=YYYY-MM-DD` | 一周的 `{id: {b,c,w,left}}` 座位快照，给轮询用 |
 | POST | `/admin/bookings/<id>/mark` | 原有签到接口，**新增** fetch 时返回 JSON |
+| GET | `/me/pet` | 学员宠物状态 + 已翻译的 `labels`（卡片文案全部由服务端给，JS 不存文案） |
+| POST | `/me/pet/checkin` | 每日打卡：+6 xp、+1 小食、连续天数（隔天断则重置为 1），当天重复返回 409 |
+| POST | `/me/pet/feed` | 喂食：-1 小食、+10 xp；没小食返回 409 |
 
 新增的 `Studio` 方法：`move_class()` / `resize_class()`。
 JSON 分支的写法是统一的，新接口照抄即可：

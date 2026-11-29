@@ -27,7 +27,7 @@
   <div class="list">
   {% for b in d.bookings %}
     <div data-booking="{{ b.id }}" data-class="{{ c.id }}" data-name="{{ b.name }}" data-email="{{ b.email }}"
-         data-label="{{ hhmm(c.starts_at) }} {{ c.title }}" data-status="{{ b.status }}">
+         data-code="{{ booking_code(b.id) }}" data-label="{{ hhmm(c.starts_at) }} {{ c.title }}" data-status="{{ b.status }}">
       <span class="grow who">{{ avatar(b.name) }}<span><a href="{{ url_for('admin_member', member_id=b.member_id) }}">{{ b.name }}</a></span></span>
       <span class="row center" style="gap:.4rem">
         {% for s in ('attended', 'no_show') %}

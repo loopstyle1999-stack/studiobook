@@ -5,14 +5,28 @@
 <div id="bookings" data-swap>
 <h3>{{ t('upcoming') }}</h3>
 {% for b in d.my_bookings %}
-<div class="cls" style="--c:{{ b.color }}">
-  <div class="time">{{ hhmm(b.starts_at) }}<small>{{ day_label(b.starts_at) }}</small></div>
-  <div class="meta"><b>{{ b.title }}</b><small>{{ t('minutes', n=b.duration_min) }}{% if b.instructor %} &middot; {{ b.instructor }}{% endif %}</small></div>
-  {% if b.can_cancel %}
-  <form method="post" data-async action="{{ url_for('member_cancel', booking_id=b.booking_id) }}" data-confirm="{{ t('confirm_cancel_booking') }}">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="danger sm">{{ t('cancel') }}</button>
-  </form>
-  {% else %}<span class="pill">{{ t('too_late') }}</span>{% endif %}
+{% set bcode = booking_code(b.booking_id) %}
+<div class="cls-card" style="--c:{{ b.color }}">
+  <div class="cls">
+    <div class="time">{{ hhmm(b.starts_at) }}<small>{{ day_label(b.starts_at) }}</small></div>
+    <div class="meta"><b>{{ b.title }}</b><small>{{ t('minutes', n=b.duration_min) }}{% if b.instructor %} &middot; {{ b.instructor }}{% endif %}{% if b.promoted_at %} &middot; <span class="pill brand">{{ t('promoted_badge') }}</span>{% endif %}</small></div>
+    {% if b.can_cancel %}
+    <form method="post" data-async action="{{ url_for('member_cancel', booking_id=b.booking_id) }}" data-confirm="{{ t('confirm_cancel_booking') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="danger sm">{{ t('cancel') }}</button>
+    </form>
+    {% else %}<span class="pill">{{ t('too_late') }}</span>{% endif %}
+  </div>
+  <details class="pass-wrap">
+    <summary class="pass-toggle">{{ t('checkin_pass') }} &middot; <span class="code">{{ bcode }}</span></summary>
+    <div class="pass-card">
+      <div class="pass-qr">{{ pass_svg(bcode)|safe }}</div>
+      <div class="pass-info">
+        <div class="pass-label">{{ t('checkin_pass_hint') }}</div>
+        <div class="pass-code code">{{ bcode }}</div>
+        <div class="muted">{{ b.title }} &middot; {{ day_label(b.starts_at) }} {{ hhmm(b.starts_at) }}</div>
+      </div>
+    </div>
+  </details>
 </div>
 {% else %}<div class="empty">{{ t('no_bookings') }}</div>{% endfor %}
 {% set waiting = d.upcoming|selectattr('my_waitlist')|list %}

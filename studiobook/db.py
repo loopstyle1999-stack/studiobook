@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS credit_log (
     note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS pets (
+    member_id INTEGER PRIMARY KEY REFERENCES members(id),
+    xp INTEGER NOT NULL DEFAULT 0,
+    treats INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    last_checkin TEXT NOT NULL DEFAULT '',
+    last_fed TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -95,6 +104,8 @@ NEW_COLUMNS = {
         "status": "TEXT NOT NULL DEFAULT 'booked'",
         "created_at": "TEXT NOT NULL DEFAULT ''",
         "purchase_id": "INTEGER",
+        "promoted_at": "TEXT NOT NULL DEFAULT ''",
+        "promotion_seen": "INTEGER NOT NULL DEFAULT 0",
     },
 }
 

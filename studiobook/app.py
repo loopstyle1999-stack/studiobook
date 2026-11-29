@@ -8,6 +8,7 @@ Two modes:
 * single-tenant (``db_path=":memory:"``): used by the test-suite, one studio,
   password-only admin login.
 """
+import hashlib
 import hmac
 import json
 import os
@@ -187,6 +188,36 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
     @app.template_global()
     def hhmm(value):
         return value[11:16]
+
+    @app.template_global()
+    def booking_code(booking_id):
+        key = app.secret_key if isinstance(app.secret_key, bytes) else str(app.secret_key).encode()
+        sig = hmac.new(key, f"checkin:{booking_id}".encode(), hashlib.sha256).hexdigest()[:6].upper()
+        return f"SB-{booking_id}-{sig}"
+
+    @app.template_global()
+    def pass_svg(code):
+        """Render a crisp 15x15 deterministic Paper & Ink matrix badge SVG for a check-in code."""
+        digest = hashlib.sha256(code.encode()).digest()
+        n = 15
+        rects = []
+        # Three 4x4 corner finder patterns
+        finders = [(0, 0), (n - 4, 0), (0, n - 4)]
+        for fx, fy in finders:
+            rects.append(f'<rect x="{fx}" y="{fy}" width="4" height="4" fill="currentColor"/>')
+            rects.append(f'<rect x="{fx + 1}" y="{fy + 1}" width="2" height="2" fill="var(--surface, #fcfaf4)"/>')
+            rects.append(f'<rect x="{fx + 1.4}" y="{fy + 1.4}" width="1.2" height="1.2" fill="currentColor"/>')
+        bit_idx = 0
+        for y in range(n):
+            for x in range(n):
+                in_finder = any(fx <= x < fx + 5 and fy <= y < fy + 5 for fx, fy in finders)
+                if in_finder:
+                    continue
+                b = digest[(bit_idx // 8) % len(digest)]
+                if (b >> (bit_idx % 8)) & 1:
+                    rects.append(f'<rect x="{x}" y="{y}" width="1" height="1" fill="currentColor"/>')
+                bit_idx += 1
+        return f'<svg viewBox="-1 -1 {n + 2} {n + 2}" width="76" height="76" shape-rendering="crispEdges" aria-hidden="true">{"".join(rects)}</svg>'
 
     @app.template_global()
     def day_label(value):
