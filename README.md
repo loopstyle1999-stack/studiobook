@@ -3,22 +3,25 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.6 — paper-and-ink redesign, live front desk, drag-and-drop scheduling,
-waitlist promotions, check-in passes, and a studio pet.
+**Status:** v0.7 — rounded type, three skies, water-tank plan cards, and the studio
+tools that were missing.
 
-## What's new in 0.6
+## What's new in 0.7
 
-- **Redesigned** around warm paper, ink type and a single vermilion accent, in light and dark.
-- **Moves like an app**: day and filter switching happen in place, bookings post in the
-  background, pages cross-fade, and `Ctrl/Cmd + K` jumps anywhere in the admin.
-- **A week grid you can touch**: drag a class to another slot, drag its bottom edge to
-  change its length. Seat counts refresh on their own every 15 seconds.
-- **Front desk**: one box to find anyone booked today and check them in with `Enter`.
-- **Waitlist promotions** now tell the student they got the seat, and every booking
-  carries an `SB-...` check-in pass the desk can type in.
-- **A studio pet**: a daily check-in earns a treat, feeding raises affinity, levels
-  unlock a scarf and a crest, and a seven-day streak pays for a class.
-- Reports gained month-over-month deltas and PNG export.
+- **Rounded type**: Quicksand for Latin and digits, ZCOOL KuaiLe for Chinese, both
+  self-hosted and preloaded so Chinese no longer flashes in.
+- **Three skies** — morning, afternoon and night — behind one button in the header.
+  Night brings the dark UI with it, so text never lands on a background it can't sit on.
+- **Plan cards are water tanks**: the level is credits left over credits total, with
+  drifting waves, a glint and the odd bubble.
+- **Edit a class in place** — title, coach, seats, length, type — without losing the
+  roster. Raising the seats pulls people off the waitlist.
+- **A change log** (`/admin/audit`) of who sold, cancelled, edited or checked in what,
+  with undo for sales and hand-added credits.
+- **Reports by week, month or last month**, printable week grid, CSV export by date range.
+- **For students**: waitlist position, an attendance panel, expiry warnings, and a bell
+  with notices — promotions off the waitlist, classes coming up, packs about to run out.
+  A background sweep keeps those timely even when nobody has the app open.
 
 ## What it does
 
