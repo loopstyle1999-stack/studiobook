@@ -1,0 +1,12 @@
+{#- Credits counter for the member header.
+    Number first, word second, divided by a short rule. When the balance is
+    unlimited the number becomes ∞ and the label changes, so the chip keeps
+    the same shape either way. -#}
+{% if member is defined and member is not none %}
+{% if member.unlimited %}
+<span class="credit-chip" data-credits="unlimited"><b>&infin;</b><span>{{ t('unlimited') }}</span></span>
+{% else %}
+{% set n = member.credits %}
+<span class="credit-chip{{ ' low' if n == 0 }}" data-credits="{{ n }}"><b{% if n == 1 %} class="is-single"{% endif %}>{{ n }}</b><span>{% if n == 1 %}{{ t('credit_one') }}{% elif n == 0 %}{{ t('credits_none') }}{% else %}{{ t('credits_word') }}{% endif %}</span></span>
+{% endif %}
+{% endif %}

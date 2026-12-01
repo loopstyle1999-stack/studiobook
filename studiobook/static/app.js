@@ -19,6 +19,7 @@ document.addEventListener("click", function (event) {
     return;
   }
   if (event.target.closest("[data-close]")) { var d = event.target.closest("dialog"); if (d) { d.close(); } return; }
+  if (event.target.closest("[data-print]")) { window.print(); return; }
   if (event.target.tagName === "DIALOG") { event.target.close(); }
 });
 
@@ -224,7 +225,11 @@ if ("serviceWorker" in navigator && /^\/(me|offline)/.test(location.pathname)) {
     var newChip = doc.querySelector(".credit-chip");
     var oldChip = document.querySelector(".credit-chip");
     if (newChip && oldChip) {
-      oldChip.textContent = newChip.textContent;
+      // copy the markup, not just textContent — the number and the word are separate parts now
+      oldChip.replaceChildren.apply(oldChip,
+        Array.prototype.map.call(newChip.childNodes, function (n) { return n.cloneNode(true); }));
+      oldChip.className = newChip.className;
+      oldChip.setAttribute("data-credits", newChip.getAttribute("data-credits") || "");
       oldChip.classList.remove("bump");
       void oldChip.offsetWidth;
       oldChip.classList.add("bump");
@@ -839,14 +844,20 @@ if ("serviceWorker" in navigator && /^\/(me|offline)/.test(location.pathname)) {
   function rows() { return [].slice.call(document.querySelectorAll("[data-booking]")); }
   function statusOf(row) { return row.getAttribute("data-status") || "booked"; }
 
+  // "sb-575-a1b2", "SB575A1B2" and "575" should all find the same person
+  function flat(value) { return (value || "").toLowerCase().replace(/[\s-]/g, ""); }
+
   function find(query) {
     var q = query.trim().toLowerCase();
     if (!q) { return []; }
+    var flatQuery = flat(q);
+    var digits = /^\d+$/.test(q);
     return rows().filter(function (row) {
-      var name = (row.getAttribute("data-name") || "").toLowerCase();
-      var mail = (row.getAttribute("data-email") || "").toLowerCase();
-      var code = (row.getAttribute("data-code") || "").toLowerCase();
-      return name.indexOf(q) !== -1 || mail.indexOf(q) !== -1 || code.indexOf(q) !== -1;
+      // a bare number is a booking id, not a fragment of somebody's name
+      if (digits) { return row.getAttribute("data-booking") === q; }
+      return flat(row.getAttribute("data-name")).indexOf(flatQuery) !== -1
+        || flat(row.getAttribute("data-email")).indexOf(flatQuery) !== -1
+        || flat(row.getAttribute("data-code")).indexOf(flatQuery) !== -1;
     });
   }
 
@@ -1116,3 +1127,63 @@ if ("serviceWorker" in navigator && /^\/(me|offline)/.test(location.pathname)) {
     }
   });
 })();
+
+
+// ---------------------------------------------------------------------------
+// Sky switch: morning -> afternoon -> night, remembered locally.
+// One button, one state. The UI theme is derived from it — night is the dark
+// UI, morning and afternoon are the light UI — so dark text can never land on
+// a dark sky.
+// ---------------------------------------------------------------------------
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("sky-toggle");
+
+  var SKIES = ["morning", "afternoon", "night"];
+  var ICON = {
+    morning: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5h12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/><path d="M4.9 12.5a3.1 3.1 0 0 1 6.2 0" fill="currentColor"/></svg>',
+    afternoon: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5h12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="8" cy="6.6" r="2.6" fill="currentColor"/><g stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.1M3.6 3.9l.8.8M12.4 3.9l-.8.8"/></g></svg>',
+    night: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5h12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/><path d="M8.4 2.9a3.5 3.5 0 1 0 3.1 4.7 3.9 3.9 0 0 1-3.1-4.7z" fill="currentColor"/><path d="M12.2 4.1l.4.9.9.4-.9.4-.4.9-.4-.9-.9-.4.9-.4z" fill="currentColor"/></svg>'
+  };
+
+  function load() { try { return localStorage.getItem("sky"); } catch (e) { return null; } }
+
+  function clockSky() {
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) { return "night"; }
+    return new Date().getHours() < 12 ? "morning" : "afternoon";
+  }
+
+  function label(mode) { return btn ? (btn.getAttribute("data-" + mode) || mode) : mode; }
+
+  function paint(mode) {
+    if (!btn) { return; }
+    btn.innerHTML = ICON[mode];
+    btn.title = label(mode);
+    btn.setAttribute("aria-label", label(mode));
+    btn.setAttribute("data-mode", mode);
+  }
+
+  function apply(mode, remember) {
+    root.setAttribute("data-sky", mode);
+    root.setAttribute("data-theme", mode === "night" ? "dark" : "light");
+    paint(mode);
+    if (remember) { try { localStorage.setItem("sky", mode); } catch (e) { /* private mode */ } }
+  }
+
+  var saved = load();
+  apply(SKIES.indexOf(saved) >= 0 ? saved : clockSky(), false);
+
+  if (btn) {
+    btn.addEventListener("click", function () {
+      var now = root.getAttribute("data-sky") || "morning";
+      apply(SKIES[(SKIES.indexOf(now) + 1) % SKIES.length], true);
+    });
+  }
+
+  // a tab left open across noon drifts on its own, unless a sky was picked
+  setInterval(function () { if (!load()) { apply(clockSky(), false); } }, 60000);
+
+  window.sbSky = { apply: apply, clear: function () { try { localStorage.removeItem("sky"); } catch (e) {} apply(clockSky(), false); } };
+})();
+
+

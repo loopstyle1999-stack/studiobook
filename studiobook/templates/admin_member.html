@@ -7,8 +7,8 @@
   <div class="row center">
     <span class="pill ok">{{ t('s_attended') }} {{ d.stats.attended }}</span>
     <span class="pill bad">{{ t('s_no_show') }} {{ d.stats.no_show }}</span>
-    {% if m.unlimited %}<span class="credit-chip">{{ t('unlimited') }}</span>{% endif %}
-    <span class="credit-chip">{{ t('credits_n', n=m.credits) }}</span>
+    {% if m.unlimited %}<span class="pill brand">{{ t('unlimited') }}</span>
+    {% else %}<span class="credit-chip{{ ' low' if m.credits == 0 }}" data-credits="{{ m.credits }}"><b{{ ' class="is-single"'|safe if m.credits == 1 }}>{{ m.credits }}</b><span>{% if m.credits == 1 %}{{ t('credit_one') }}{% elif m.credits == 0 %}{{ t('credits_none') }}{% else %}{{ t('credits_word') }}{% endif %}</span></span>{% endif %}
   </div>
 </div>
 <div class="grid two">
@@ -20,8 +20,8 @@
         <tr><th>{{ t('plan') }}</th><th>{{ t('left') }}</th><th>{{ t('valid') }}</th><th>{{ t('price') }}</th><th></th></tr>
         {% for p in d.purchases %}
         <tr>
-          <td><b>{{ p.name }}</b><br><span class="muted">{{ p.created_at[:10] }} &middot; {{ t('pay_' + p.method) }}{% if p.note %} &middot; {{ p.note }}{% endif %}</span></td>
-          <td>{% if p.kind == 'unlimited' %}&infin;{% else %}{{ p.credits_left }} / {{ p.credits_total }}{% endif %}</td>
+          <td><b>{{ plan_name(p) }}</b><br><span class="muted">{{ p.created_at[:10] }} &middot; {{ t('pay_' + p.method) }}{% if p.note %} &middot; {{ p.note }}{% endif %}</span></td>
+          <td class="nowrap">{% if p.kind == 'unlimited' %}&infin;{% else %}{{ p.credits_left }} / {{ p.credits_total }}{% endif %}</td>
           <td class="nowrap">{{ p.starts_on[5:] }} &rarr; {{ p.expires_on[5:] if p.expires_on else '&infin;'|safe }}</td>
           <td>{{ money(p.price) if p.price else '-' }}</td>
           <td class="right">

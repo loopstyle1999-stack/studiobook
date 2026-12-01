@@ -2,22 +2,26 @@
 {% from "_icons.html" import avatar %}
 {% block body %}
 <div class="pagehead">
-  <div><h1>{{ t('nav_reports') }}</h1><p class="muted">{{ r.month }}</p></div>
+  <div><h1>{{ t('nav_reports') }}</h1><p class="muted">{{ r.start }} &ndash; {{ r.end }}</p></div>
   <div class="row center">
-    <div class="seg"><a href="{{ url_for('admin_reports', month=r.prev) }}">&larr;</a><a class="on">{{ r.month }}</a><a href="{{ url_for('admin_reports', month=r.next) }}">&rarr;</a></div>
-    <a class="btn ghost" href="{{ url_for('admin_export_sales', month=r.month) }}">{{ t('export_sales') }}</a>
-    <a class="btn ghost" href="{{ url_for('admin_export_bookings', month=r.month) }}">{{ t('export_bookings') }}</a>
+    <div class="seg">
+      <a href="{{ url_for('admin_reports', period='week') }}" class="{{ 'on' if period == 'week' }}">{{ t('period_week') }}</a>
+      <a href="{{ url_for('admin_reports', period='month') }}" class="{{ 'on' if period == 'month' }}">{{ t('period_month') }}</a>
+      <a href="{{ url_for('admin_reports', period='last_month') }}" class="{{ 'on' if period == 'last_month' }}">{{ t('period_last_month') }}</a>
+    </div>
+    <a class="btn ghost" href="{{ url_for('admin_export_sales', start=r.start, end=r.end) }}">{{ t('export_sales') }}</a>
+    <a class="btn ghost" href="{{ url_for('admin_export_bookings', start=r.start, end=r.end) }}">{{ t('export_bookings') }}</a>
   </div>
 </div>
 {% macro kpi_delta(cur, old, suffix='', invert=false) %}
   {% set diff = cur - old %}
   {% if diff != 0 %}
     {% set good = (diff < 0) if invert else (diff > 0) %}
-    <span class="kpi-delta {{ 'up' if good else 'down' }}">{{ '+' if diff > 0 else '' }}{{ diff }}{{ suffix }} <small>{{ t('vs_prev_month') }}</small></span>
+    <span class="kpi-delta {{ 'up' if good else 'down' }}">{{ '+' if diff > 0 else '' }}{{ diff }}{{ suffix }} <small>{{ t('vs_prev_period') }}</small></span>
   {% endif %}
 {% endmacro %}
 <div class="grid kpis">
-  <div class="card kpi"><div class="n">{{ money(r.revenue) }}</div><div class="l">{{ t('revenue') }} &middot; {{ t('sales_n', n=r.sales_count) }}</div>{% set rd = r.revenue - prev.revenue %}{% if rd != 0 %}<span class="kpi-delta {{ 'up' if rd > 0 else 'down' }}">{{ '+' if rd > 0 else '' }}{{ money(rd) }} <small>{{ t('vs_prev_month') }}</small></span>{% endif %}</div>
+  <div class="card kpi"><div class="n">{{ money(r.revenue) }}</div><div class="l">{{ t('revenue') }} &middot; {{ t('sales_n', n=r.sales_count) }}</div>{% set rd = r.revenue - prev.revenue %}{% if rd != 0 %}<span class="kpi-delta {{ 'up' if rd > 0 else 'down' }}">{{ '+' if rd > 0 else '' }}{{ money(rd) }} <small>{{ t('vs_prev_period') }}</small></span>{% endif %}</div>
   <div class="card kpi"><div class="n">{{ r.classes }}</div><div class="l">{{ t('classes_held') }}</div>{{ kpi_delta(r.classes, prev.classes) }}</div>
   <div class="card kpi"><div class="n">{{ r.booked }}</div><div class="l">{{ t('bookings_total') }}</div>{{ kpi_delta(r.booked, prev.booked) }}</div>
   <div class="card kpi"><div class="n">{{ r.fill }}%</div><div class="l">{{ t('fill_rate') }}</div>{{ kpi_delta(r.fill, prev.fill, '%') }}</div>
@@ -29,7 +33,7 @@
   <section class="card">
     <div class="row between center" style="margin-bottom:.75rem">
       <h2 style="margin:0;border:0;padding:0">{{ t('daily_revenue') }}</h2>
-      <button type="button" class="ghost sm" id="export-chart-png" data-month="{{ r.month }}" data-title="{{ t('daily_revenue') }}">{{ t('export_chart') }}</button>
+      <button type="button" class="ghost sm" id="export-chart-png" data-month="{{ r.start }}_to_{{ r.end }}" data-title="{{ t('daily_revenue') }}">{{ t('export_chart') }}</button>
     </div>
     {% set top = (r.daily|map(attribute='amount')|max) or 1 %}
     <div class="spark" id="revenue-spark">{% for d in r.daily %}<i title="{{ d.day }}: {{ money(d.amount) }}" data-day="{{ d.day }}" data-val="{{ d.amount }}" style="height:{{ (100 * d.amount / top)|round|int }}%"></i>{% endfor %}</div>
@@ -44,8 +48,8 @@
   <section class="card tablewrap">
     <h2>{{ t('by_instructor') }}</h2>
     {% if r.by_instructor %}<table>
-      <tr><th>{{ t('instructor') }}</th><th>{{ t('classes_held') }}</th><th>{{ t('bookings_total') }}</th><th>{{ t('fill_rate') }}</th></tr>
-      {% for g in r.by_instructor %}<tr><td><b>{{ g.name }}</b></td><td>{{ g.classes }}</td><td>{{ g.booked }}</td><td>{{ g.fill }}%</td></tr>{% endfor %}
+      <tr><th>{{ t('instructor') }}</th><th>{{ t('classes_held') }}</th><th>{{ t('bookings_total') }}</th><th>{{ t('attended_n') }}</th><th>{{ t('no_show_n') }}</th><th>{{ t('fill_rate') }}</th></tr>
+      {% for g in r.by_instructor %}<tr><td><b>{{ g.name }}</b></td><td>{{ g.classes }}</td><td>{{ g.booked }}</td><td>{{ g.attended }}</td><td>{{ g.no_show }}</td><td>{{ g.fill }}%</td></tr>{% endfor %}
     </table>{% else %}<div class="empty">{{ t('nothing_here') }}</div>{% endif %}
   </section>
 </div>

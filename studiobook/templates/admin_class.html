@@ -38,6 +38,13 @@
     {% endfor %}
   </table></div>
   {% else %}<div class="empty">{{ t('no_one') }}</div>{% endif %}
+  {% if d.bookings and c.started and d.bookings|selectattr('status', 'equalto', 'booked')|list %}
+  <form method="post" action="{{ url_for('admin_rest_no_show', class_id=c.id) }}" class="row center" style="margin-top:.9rem" data-confirm="{{ t('confirm_rest_no_show') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <span class="muted grow">{{ t('rest_no_show_hint') }}</span>
+    <button class="ghost sm">{{ t('mark_rest_no_show') }}</button>
+  </form>
+  {% endif %}
 </section>
 {% if d.waiting %}
 <section class="card">
@@ -55,6 +62,33 @@
 {% endif %}
 </div>
 <div>
+<section class="card">
+  <h2>{{ t('edit_class') }}</h2>
+  <form method="post" action="{{ url_for('admin_edit_class', class_id=c.id) }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% set f = form if form is defined and form else none %}
+    <label>{{ t('class_title') }}<input name="title" value="{{ f.title if f else c.title }}" required maxlength="80"></label>
+    <label>{{ t('instructor') }}<input name="instructor" value="{{ f.instructor if f else c.instructor }}" maxlength="40" list="coaches">
+      <datalist id="coaches">{% for i in instructors %}<option value="{{ i.name }}">{% endfor %}</datalist>
+    </label>
+    <div class="row">
+      <label style="flex:1">{{ t('capacity') }}
+        <input type="number" name="capacity" value="{{ f.capacity if f else c.capacity }}" min="{{ c.booked }}" max="200" required>
+      </label>
+      <label style="flex:1">{{ t('duration') }}
+        <input type="number" name="duration" value="{{ f.duration if f else c.duration_min }}" min="5" max="600" step="5" required>
+      </label>
+    </div>
+    <label>{{ t('class_type') }}
+      <select name="type_id">
+        <option value="">{{ t('custom_class') }}</option>
+        {% for ty in types %}<option value="{{ ty.id }}"{{ ' selected' if (f.type_id|string if f else c.type_id|string) == ty.id|string }}>{{ ty.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <p class="muted" style="margin:0">{{ t('edit_class_hint') }}</p>
+    <button>{{ t('save') }}</button>
+  </form>
+</section>
 {% if not c.started %}
 <section class="card">
   <h2>{{ t('add_to_class') }}</h2>

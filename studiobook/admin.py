@@ -2,19 +2,33 @@
 from datetime import date, timedelta
 from functools import wraps
 
-from flask import Response, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from .core import METHODS
-from .i18n import translate
+from .i18n import STRINGS, translate
 from .web import current_lang, flash_result, layout_week, redirect_back, to_int
 
 
 def register(app, studio, password_ok, admin_enabled):
+    def admin_actor():
+        """Who is signed in, as a readable name for the audit trail."""
+        admin_id = session.get("admin_id")
+        registry = app.config.get("REGISTRY")
+        if admin_id and registry is not None:
+            try:
+                row = registry.admin_by_id(admin_id)
+                if row and row["email"]:
+                    return row["email"]
+            except Exception:
+                pass
+        return "teacher"
+
     def admin_page(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
             if not session.get("admin"):
                 return redirect(url_for("admin_login"))
+            studio.set_actor(admin_actor())
             return view(*args, **kwargs)
 
         return wrapper
@@ -104,7 +118,43 @@ def register(app, studio, password_ok, admin_enabled):
         detail = studio.class_detail(class_id)
         if detail is None:
             abort(404)
-        return render_template("admin_class.html", d=detail, members=studio.list_members(), page="schedule")
+        return render_template("admin_class.html", d=detail, members=studio.list_members(),
+                               types=studio.list_types(active_only=True),
+                               instructors=studio.list_instructors(active_only=True), page="schedule")
+
+    @app.post("/admin/classes/<int:class_id>/edit")
+    @admin_page
+    def admin_edit_class(class_id):
+        f = request.form
+        raw_type = f.get("type_id")
+        result = studio.update_class(
+            class_id,
+            title=f.get("title", ""),
+            capacity=to_int(f.get("capacity")),
+            duration=to_int(f.get("duration")),
+            instructor=f.get("instructor", ""),
+            type_id=(None if raw_type in (None, "") else to_int(raw_type)),
+        )
+        payload, status = result
+        if status >= 400:
+            # keep what they typed: a rejected capacity must not wipe the whole form
+            detail = studio.class_detail(class_id)
+            if detail is None:
+                abort(404)
+            flash(translate(current_lang(), payload.get("code", "error")), "error")
+            return render_template("admin_class.html", d=detail, members=studio.list_members(),
+                                   types=studio.list_types(active_only=True),
+                                   instructors=studio.list_instructors(active_only=True),
+                                   form=f, page="schedule"), status
+        flash_result(result, "class_saved")
+        return redirect(url_for("admin_class", class_id=class_id))
+
+    @app.post("/admin/classes/<int:class_id>/no-show")
+    @admin_page
+    def admin_rest_no_show(class_id):
+        result = studio.mark_rest_no_show(class_id)
+        flash_result(result, "marked_rest_no_show", n=result[0].get("marked"))
+        return redirect(url_for("admin_class", class_id=class_id))
 
     @app.post("/admin/classes/<int:class_id>/cancel")
     @admin_page
@@ -216,6 +266,33 @@ def register(app, studio, password_ok, admin_enabled):
         flash_result(studio.leave_waitlist(entry_id), "removed_ok")
         return redirect_back("admin_schedule")
 
+    @app.get("/admin/audit")
+    @admin_page
+    def admin_audit():
+        per = 60
+        pageno = max(1, to_int(request.args.get("page")) or 1)
+        actor = request.args.get("actor") or None
+        action = request.args.get("action") or None
+        lang = current_lang()
+        labels = {}
+        for name in studio.audit_actions():
+            key = "a_" + name
+            labels[name] = translate(lang, key) if key in STRINGS[lang] else name
+        undone = {r["ref"] for r in studio.rows("SELECT ref FROM audit_log WHERE action = 'undo'")}
+        return render_template(
+            "admin_audit.html",
+            rows=studio.audit_log(limit=per, offset=(pageno - 1) * per, actor=actor, action=action),
+            total=studio.audit_total(actor=actor, action=action),
+            pageno=pageno, per=per, actor=actor, action=action,
+            actors=studio.audit_actors(), labels=labels, undone=undone, page="audit")
+
+    @app.post("/admin/audit/<int:entry_id>/undo")
+    @admin_page
+    def admin_undo_audit(entry_id):
+        result = studio.undo_audit(entry_id)
+        flash_result(result, "undone_ok")
+        return redirect(url_for("admin_audit"))
+
     # ---------------------------------------------------------------- members
     @app.get("/admin/members")
     @admin_page
@@ -321,9 +398,19 @@ def register(app, studio, password_ok, admin_enabled):
     @app.get("/admin/reports")
     @admin_page
     def admin_reports():
-        month = request.args.get("month") or studio.today().strftime("%Y-%m")
-        r = studio.report(month)
-        return render_template("admin_reports.html", r=r, prev=studio.report(r["prev"]), page="reports")
+        month = request.args.get("month")
+        period = request.args.get("period") or ("month" if not month else "")
+        if month:
+            r = studio.report(month)
+        else:
+            if period not in ("week", "month", "last_month"):
+                period = "month"
+            r = studio.report_period(period)
+        start, end = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+        span = (end - start).days + 1
+        prev = studio.report_between(start - timedelta(days=span), start - timedelta(days=1))
+        return render_template("admin_reports.html", r=r, prev=prev, period=r.get("period", "month"),
+                               page="reports")
 
     @app.get("/admin/export/members.csv")
     @admin_page
@@ -333,12 +420,18 @@ def register(app, studio, password_ok, admin_enabled):
     @app.get("/admin/export/sales.csv")
     @admin_page
     def admin_export_sales():
+        start, end = request.args.get("start"), request.args.get("end")
+        if start and end:
+            return csv_response(studio.export_sales(start=start, end=end), f"sales-{start}_{end}.csv")
         month = request.args.get("month") or studio.today().strftime("%Y-%m")
         return csv_response(studio.export_sales(month), f"sales-{month}.csv")
 
     @app.get("/admin/export/bookings.csv")
     @admin_page
     def admin_export_bookings():
+        start, end = request.args.get("start"), request.args.get("end")
+        if start and end:
+            return csv_response(studio.export_bookings(start=start, end=end), f"bookings-{start}_{end}.csv")
         month = request.args.get("month") or studio.today().strftime("%Y-%m")
         return csv_response(studio.export_bookings(month), f"bookings-{month}.csv")
 

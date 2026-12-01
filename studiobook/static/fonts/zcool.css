@@ -1,0 +1,11 @@
+/* ZCOOL KuaiLe (站酷快乐体), OFL — one file instead of Google's 93 unicode-range
+   slices. A single request that the page preloads is ready before first paint,
+   so Chinese no longer flashes from the system font into the round one. */
+@font-face {
+  font-family: "ZCOOL KuaiLe";
+  src: url("zcool-kuaile.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-FFFF;
+}

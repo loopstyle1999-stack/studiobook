@@ -1,5 +1,7 @@
 """Business logic for studiobook. No web code in here, so it is easy to test."""
 import csv
+import json
+import os
 import io
 import re
 import secrets
@@ -16,6 +18,8 @@ STATUSES = ("booked", "attended", "no_show")
 KINDS = ("pack", "unlimited", "dropin")
 METHODS = ("cash", "transfer", "card", "other")
 DEFAULT_COLOR = "#0f766e"
+# "leave this field alone" marker for update_* methods — None is a real value (clearing a field)
+KEEP = object()
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 MEMBER_COLS = "id, name, email, credits AS legacy_credits, phone, notes, created_at"
 COUNTS = """
@@ -51,8 +55,201 @@ class Studio:
         self.now = now or datetime.now
         self.lock = threading.RLock()
         self._failed_logins = {}
+        # who is acting right now: set per request by the web layer, read by audit()
+        self._who = threading.local()
 
     # ---------------------------------------------------------------- helpers
+    def set_actor(self, actor):
+        """Name the person behind the next writes, so the audit trail is readable."""
+        self._who.actor = (actor or "").strip()
+
+    def audit(self, action, target="", detail="", ref=0, amount=0):
+        """Append one line to the audit trail. Safe to call while holding the lock."""
+        actor = getattr(self._who, "actor", "") or "system"
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO audit_log (actor, action, target, detail, ref, amount, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (actor, action, str(target), str(detail), int(ref or 0), int(amount or 0), self._stamp()))
+            self.db.commit()
+
+    def undo_audit(self, entry_id):
+        """Reverse one of the two money-ish actions: a sale, or credits added by hand."""
+        entry = self.row("SELECT * FROM audit_log WHERE id = ?", (entry_id,))
+        if entry is None:
+            return err("entry not found", 404, "e_not_found")
+        if self.row("SELECT 1 FROM audit_log WHERE action = 'undo' AND ref = ?", (entry_id,)):
+            return err("this entry was already undone", 409, "e_already_undone")
+        if entry["action"] in ("sale", "credit_add") and entry["ref"]:
+            # both created exactly one pack; voiding it is the honest inverse
+            result = self.void_purchase(entry["ref"])
+        else:
+            return err("this kind of entry cannot be undone", 400, "e_not_undoable")
+        if result[1] < 400:
+            self.audit("undo", entry["target"], "reversed #%d (%s)" % (entry_id, entry["action"]), ref=entry_id)
+        return result
+
+    def audit_log(self, limit=200, offset=0, actor=None, action=None):
+        where, params = [], []
+        if actor:
+            where.append("actor = ?")
+            params.append(actor)
+        if action:
+            where.append("action = ?")
+            params.append(action)
+        sql = "SELECT * FROM audit_log" + (" WHERE " + " AND ".join(where) if where else "")
+        sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
+        params += [limit, offset]
+        return self.rows(sql, params)
+
+    def audit_total(self, actor=None, action=None):
+        where, params = [], []
+        if actor:
+            where.append("actor = ?")
+            params.append(actor)
+        if action:
+            where.append("action = ?")
+            params.append(action)
+        sql = "SELECT COUNT(*) AS n FROM audit_log" + (" WHERE " + " AND ".join(where) if where else "")
+        row = self.row(sql, params)
+        return int(row["n"]) if row else 0
+
+    def audit_actions(self):
+        return [r["action"] for r in self.rows("SELECT DISTINCT action FROM audit_log ORDER BY action")]
+
+    def audit_actors(self):
+        return [r["actor"] for r in self.rows("SELECT DISTINCT actor FROM audit_log ORDER BY actor")]
+
+    # -------------------------------------------------------------- notices
+    def _notice(self, member_id, kind, ref=0, extra=""):
+        """Leave a notice for a member. Silently ignores duplicates, so it is safe to call often."""
+        member = None
+        with self.lock:
+            cur = self.db.execute(
+                "INSERT OR IGNORE INTO notices (member_id, kind, ref, extra, created_at) VALUES (?, ?, ?, ?, ?)",
+                (member_id, kind, int(ref or 0), str(extra), self._stamp()))
+            self.db.commit()
+            created = cur.rowcount > 0
+            if created and kind == "promo":
+                member = self.db.execute("SELECT name, email FROM members WHERE id = ?", (member_id,)).fetchone()
+        if created and kind == "promo" and member is not None:
+            # a freed seat is time-sensitive: post it as well, if a mail server is set up
+            try:
+                payload = json.loads(extra)
+            except (TypeError, ValueError):
+                payload = {}
+            self.mail(member["email"], f"Seat available: {payload.get('title', '')}",
+                      f"{member['name']}, a seat opened up for {payload.get('title', '')} on {payload.get('at', '')}.\n"
+                      "You have been moved off the waitlist.")
+        return created
+
+    @staticmethod
+    def mail(to_addr, subject, body):
+        """Send one plain-text mail. Does nothing unless STUDIOBOOK_SMTP_HOST is set."""
+        host = os.environ.get("STUDIOBOOK_SMTP_HOST")
+        if not host or not to_addr:
+            return False
+        import smtplib
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["From"] = os.environ.get("STUDIOBOOK_SMTP_FROM", "studio@localhost")
+        msg["To"] = to_addr
+        msg["Subject"] = subject
+        msg.set_content(body)
+        try:
+            port = int(os.environ.get("STUDIOBOOK_SMTP_PORT", "587"))
+            with smtplib.SMTP(host, port, timeout=6) as smtp:
+                if os.environ.get("STUDIOBOOK_SMTP_TLS", "1") == "1":
+                    smtp.starttls()
+                user = os.environ.get("STUDIOBOOK_SMTP_USER")
+                if user:
+                    smtp.login(user, os.environ.get("STUDIOBOOK_SMTP_PASSWORD", ""))
+                smtp.send_message(msg)
+            return True
+        except Exception:
+            return False
+
+    def notices(self, member_id, limit=40):
+        rows = self.rows(
+            "SELECT * FROM notices WHERE member_id = ? ORDER BY id DESC LIMIT ?", (member_id, limit))
+        for n in rows:
+            try:
+                n["data"] = json.loads(n["extra"]) if n["extra"] else {}
+            except (TypeError, ValueError):
+                n["data"] = {}
+            n["unread"] = not n["read_at"]
+        return rows
+
+    def unread_notices(self, member_id):
+        row = self.row("SELECT COUNT(*) AS n FROM notices WHERE member_id = ? AND read_at = ''", (member_id,))
+        return int(row["n"]) if row else 0
+
+    def mark_notices_read(self, member_id):
+        with self.lock:
+            self.db.execute("UPDATE notices SET read_at = ? WHERE member_id = ? AND read_at = ''",
+                            (self._stamp(), member_id))
+            self.db.commit()
+        return {"ok": True}, 200
+
+    def _sweep_notices(self, member_id, plans, my_bookings, force=False):
+        """Create the notices that follow from the current state. Called whenever a member looks.
+
+        Everything is keyed so a second visit does not pile up duplicates, and the
+        per-member date stamp keeps a busy page from writing to the database on
+        every single load — the background sweep is what makes it timely.
+        """
+        today = self.today().isoformat()
+        if not force:
+            row = self.row("SELECT last_swept FROM members WHERE id = ?", (member_id,))
+            if row is not None and row["last_swept"] == today:
+                return
+        soon = self.now() + timedelta(hours=26)
+        for p in plans:
+            if p.get("expiring_soon"):
+                self._notice(member_id, "expiry", p["id"], json.dumps(
+                    {"name": p["name"], "date": p["expires_on"] or "", "days": p["days_left"]},
+                    ensure_ascii=False))
+        for b in my_bookings:
+            start = parse_dt(b["starts_at"])
+            if start and self.now() <= start <= soon:
+                self._notice(member_id, "soon", b["booking_id"], json.dumps(
+                    {"title": b["title"], "at": b["starts_at"]}, ensure_ascii=False))
+        with self.lock:
+            self.db.execute("UPDATE members SET last_swept = ? WHERE id = ?", (today, member_id))
+            self.db.commit()
+
+    def sweep_all(self):
+        """Walk every member's upcoming classes and expiring packs. Run on a timer.
+
+        This is what makes the notices actually timely: without it they only appear
+        when a member happens to open the app.
+        """
+        now = self.now()
+        today = self.today()
+        horizon = (now + timedelta(hours=26)).strftime(FMT)
+        limit = (today + timedelta(days=self.expiry_notice_days())).isoformat()
+        upcoming = self.rows(
+            """SELECT b.id AS booking_id, b.member_id, c.title, c.starts_at
+               FROM bookings b JOIN classes c ON c.id = b.class_id
+               WHERE c.starts_at >= ? AND c.starts_at <= ?""",
+            (now.strftime(FMT), horizon))
+        for b in upcoming:
+            self._notice(b["member_id"], "soon", b["booking_id"], json.dumps(
+                {"title": b["title"], "at": b["starts_at"]}, ensure_ascii=False))
+        expiring = self.rows(
+            """SELECT id, member_id, name, expires_on, kind, credits_left FROM purchases
+               WHERE status = 'active' AND expires_on IS NOT NULL
+                 AND expires_on >= ? AND expires_on <= ?""",
+            (today.isoformat(), limit))
+        for p in expiring:
+            if p["kind"] != "unlimited" and (p["credits_left"] or 0) <= 0:
+                continue
+            days = (date.fromisoformat(p["expires_on"]) - today).days
+            self._notice(p["member_id"], "expiry", p["id"], json.dumps(
+                {"name": p["name"] or "", "date": p["expires_on"], "days": days}, ensure_ascii=False))
+        return {"upcoming": len(upcoming), "expiring": len(expiring)}
+
     def rows(self, sql, params=()):
         with self.lock:
             return [dict(r) for r in self.db.execute(sql, params).fetchall()]
@@ -229,6 +426,9 @@ class Studio:
                                       method, str(note or "").strip(), plan["id"])
             self._log(member_id, plan["credits"] if plan["kind"] != "unlimited" else 0, "purchase", plan["name"])
             self.db.commit()
+        self.audit("sale", f"member {member_id}",
+                   f"{plan['name']} · {plan['price'] if price is None else price} · {method}",
+                   ref=purchase_id, amount=plan["price"] if price is None else price)
         return {"id": purchase_id, "name": plan["name"], "expires_on": expires}, 201
 
     def void_purchase(self, purchase_id):
@@ -241,6 +441,8 @@ class Studio:
             if found["credits_left"]:
                 self._log(found["member_id"], -found["credits_left"], "sale_voided", found["name"])
             self.db.commit()
+        self.audit("sale_void", f"member {found['member_id']}", f"{found['name']} · left {found['credits_left']}",
+                   ref=purchase_id)
         return {"id": purchase_id}, 200
 
     def list_purchases(self, member_id):
@@ -306,9 +508,13 @@ class Studio:
         if self.member(member_id) is None:
             return err("member not found", 404, "e_not_found")
         with self.lock:
-            self._grant(member_id, "Credits added", "pack", amount, 0, "2000-01-01", None, "adjust", note)
+            # no name: the card renders a translated label instead of a log reason
+            purchase_id = self._grant(member_id, "", "pack", amount, 0, "2000-01-01", None, "adjust", note)
             self._log(member_id, amount, "admin_add", note)
             self.db.commit()
+        # ref points at the pack it created, so undoing it voids exactly that pack
+        self.audit("credit_add", f"member {member_id}", f"+{amount} {note}".strip(),
+                   ref=purchase_id, amount=amount)
         return self.member(member_id), 200
 
     def reset_code(self, member_id):
@@ -508,6 +714,7 @@ class Studio:
             self.db.execute("DELETE FROM bookings WHERE class_id = ?", (class_id,))
             self.db.execute("DELETE FROM classes WHERE id = ?", (class_id,))
             self.db.commit()
+        self.audit("class_cancel", f"class {class_id}", f"refunded {len(booked)}")
         return {"refunded": len(booked)}, 200
 
     def move_class(self, class_id, starts_at):
@@ -520,7 +727,44 @@ class Studio:
                 return err("class not found", 404, "e_not_found")
             self.db.execute("UPDATE classes SET starts_at = ? WHERE id = ?", (start.strftime(FMT), class_id))
             self.db.commit()
+        self.audit("class_move", f"class {class_id}", f"-> {start.strftime(FMT)}")
         return {"id": class_id, "starts_at": start.strftime(FMT)}, 200
+
+    def update_class(self, class_id, title=KEEP, capacity=KEEP, duration=KEEP, instructor=KEEP, type_id=KEEP):
+        """Edit a class in place. Anything left as KEEP stays as it is.
+
+        Raising the capacity pulls people off the waitlist straight away — that is
+        the whole reason someone bumps the seats.
+        """
+        with self.lock:
+            found = self.db.execute("SELECT * FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if found is None:
+                return err("class not found", 404, "e_not_found")
+
+            new_title = found["title"] if title is KEEP else str(title or "").strip()
+            new_cap = found["capacity"] if capacity is KEEP else capacity
+            new_dur = found["duration_min"] if duration is KEEP else duration
+            new_inst = found["instructor"] if instructor is KEEP else str(instructor or "").strip()
+            new_type = found["type_id"] if type_id is KEEP else (type_id or None)
+
+            if not new_title or not is_int(new_cap) or not is_int(new_dur) or not 5 <= new_dur <= 600:
+                return err("title, a positive capacity and a duration of 5-600 minutes are required",
+                           400, "e_class_invalid")
+            taken = self._taken(class_id)
+            if new_cap < taken:
+                return err(f"{taken} people are already booked into this class", 400, "e_capacity_below_booked")
+
+            self.db.execute(
+                "UPDATE classes SET title = ?, capacity = ?, duration_min = ?, instructor = ?, type_id = ? WHERE id = ?",
+                (new_title, new_cap, new_dur, new_inst, new_type, class_id))
+            self.db.commit()
+            promoted = self._promote(class_id) if new_cap > found["capacity"] else []
+
+        self.audit("class_edit", f"class {class_id}",
+                   f"{found['title']} -> {new_title} · seats {found['capacity']} -> {new_cap}"
+                   + (f" · promoted {len(promoted)}" if promoted else ""))
+        return {"id": class_id, "title": new_title, "capacity": new_cap, "duration_min": new_dur,
+                "instructor": new_inst, "type_id": new_type, "promoted": len(promoted)}, 200
 
     def resize_class(self, class_id, duration_min):
         """Change how long a class runs (drag the bottom edge on the week grid)."""
@@ -531,6 +775,7 @@ class Studio:
                 return err("class not found", 404, "e_not_found")
             self.db.execute("UPDATE classes SET duration_min = ? WHERE id = ?", (duration_min, class_id))
             self.db.commit()
+        self.audit("class_edit", f"class {class_id}", f"duration {duration_min} min")
         return {"id": class_id, "duration_min": duration_min}, 200
 
     def list_classes(self, start=None, end=None, type_id=None, instructor=None):
@@ -576,7 +821,8 @@ class Studio:
     def _promote(self, class_id):
         """Fill free seats from the waitlist, first come first served. Members who cannot pay keep their place."""
         promoted = []
-        cls = self.db.execute("SELECT capacity, starts_at FROM classes WHERE id = ?", (class_id,)).fetchone()
+        cls = self.db.execute("SELECT capacity, starts_at, title FROM classes WHERE id = ?", (class_id,)).fetchone()
+        title, starts_at = cls["title"], cls["starts_at"]
         taken = self._taken(class_id)
         waiting = self.db.execute("SELECT id, member_id FROM waitlist WHERE class_id = ? ORDER BY id", (class_id,)).fetchall()
         for w in waiting:
@@ -592,6 +838,10 @@ class Studio:
             self.db.execute("DELETE FROM waitlist WHERE id = ?", (w["id"],))
             taken += 1
             promoted.append(w["member_id"])
+            self._notice(w["member_id"], "promo", self.db.execute(
+                "SELECT id FROM bookings WHERE member_id = ? AND class_id = ?",
+                (w["member_id"], class_id)).fetchone()["id"],
+                json.dumps({"title": title, "at": starts_at}, ensure_ascii=False))
         return promoted
 
     def _too_far(self, cls, member_self):
@@ -646,6 +896,8 @@ class Studio:
                 self._log(booking["member_id"], 0, "late_cancel")
             promoted = self._promote(booking["class_id"]) if hours_left > 0 else []
             self.db.commit()
+        self.audit("booking_cancel", f"booking {booking_id}",
+                   f"member {booking['member_id']} · class {booking['class_id']} · refund={'yes' if give_back else 'no'}")
         return {"refunded": give_back, "promoted_member_ids": promoted, "class_id": booking["class_id"]}, 200
 
     def mark(self, booking_id, status):
@@ -656,7 +908,19 @@ class Studio:
             self.db.commit()
         if cur.rowcount == 0:
             return err("booking not found", 404, "e_not_found")
+        self.audit("mark", f"booking {booking_id}", status)
         return {"id": booking_id, "status": status}, 200
+
+    def mark_rest_no_show(self, class_id):
+        """After a class has run: everyone still marked `booked` did not turn up."""
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM classes WHERE id = ?", (class_id,)).fetchone() is None:
+                return err("class not found", 404, "e_not_found")
+            cur = self.db.execute(
+                "UPDATE bookings SET status = 'no_show' WHERE class_id = ? AND status = 'booked'", (class_id,))
+            self.db.commit()
+        self.audit("mark_rest", f"class {class_id}", f"{cur.rowcount} no-show")
+        return {"class_id": class_id, "marked": cur.rowcount}, 200
 
     # --------------------------------------------------------------- waitlist
     def join_waitlist(self, member_id, class_id, member_self=False):
@@ -742,12 +1006,20 @@ class Studio:
         now = self.now()
         days = min(days or 14, self.window_days())
         mine = {r["class_id"]: r["id"] for r in self.rows("SELECT id, class_id FROM bookings WHERE member_id = ?", (member_id,))}
-        waiting = {r["class_id"]: r["id"] for r in self.rows("SELECT id, class_id FROM waitlist WHERE member_id = ?", (member_id,))}
+        # the queue position is the whole point of the waitlist, so count it here
+        waiting_rows = self.rows(
+            """SELECT w.id, w.class_id,
+                      (SELECT COUNT(*) FROM waitlist o WHERE o.class_id = w.class_id AND o.id <= w.id) AS pos,
+                      (SELECT COUNT(*) FROM waitlist o WHERE o.class_id = w.class_id) AS total
+               FROM waitlist w WHERE w.member_id = ?""", (member_id,))
+        waiting = {r["class_id"]: r["id"] for r in waiting_rows}
+        waiting_pos = {r["class_id"]: (r["pos"], r["total"]) for r in waiting_rows}
         cutoff = self.cutoff_hours()
         upcoming = self.list_classes(now.strftime(FMT), (now + timedelta(days=days)).strftime(FMT))
         for c in upcoming:
             c["my_booking"] = mine.get(c["id"])
             c["my_waitlist"] = waiting.get(c["id"])
+            c["wait_pos"], c["wait_total"] = waiting_pos.get(c["id"], (None, None))
             c["can_cancel"] = (parse_dt(c["starts_at"]) - now).total_seconds() / 3600 >= cutoff
         history = self.rows(
             """SELECT b.status, c.title, c.starts_at FROM bookings b JOIN classes c ON c.id = b.class_id
@@ -769,12 +1041,58 @@ class Studio:
             (member_id, now.strftime(FMT)))
         plans = [p for p in self.list_purchases(member_id) if p["status"] == "active"]
         today = self.today().isoformat()
+        soon = self.today() + timedelta(days=self.expiry_notice_days())
         for p in plans:
             p["active_now"] = (p["starts_on"] <= today and (not p["expires_on"] or p["expires_on"] >= today)
                                and (p["kind"] == "unlimited" or p["credits_left"] > 0))
+            p["days_left"] = None
+            if p["expires_on"] and p["expires_on"] >= today:
+                p["days_left"] = (date.fromisoformat(p["expires_on"]) - self.today()).days
+            # only worth nagging about when there is something left to lose
+            p["expiring_soon"] = bool(p["active_now"] and p["days_left"] is not None
+                                      and p["days_left"] <= self.expiry_notice_days()
+                                      and (p["kind"] == "unlimited" or p["credits_left"] > 0))
+            p["expiry_date"] = p["expires_on"] or ""
+        self._sweep_notices(member_id, plans, my_bookings)
         return {"member": member, "upcoming": upcoming, "my_bookings": my_bookings, "promotions": promotions,
+                "unread": self.unread_notices(member_id),
                 "history": history, "log": log, "cutoff": cutoff, "window_days": self.window_days(),
-                "plans": plans, "types": self.list_types(active_only=True)}
+                "plans": plans, "types": self.list_types(active_only=True),
+                "stats": self.attendance_stats(member_id),
+                "expiring": [p for p in plans if p["expiring_soon"]]}
+
+    def attendance_stats(self, member_id):
+        """The little "you have been here 24 times" panel on the member's own page."""
+        now = self.now().strftime(FMT)
+        row = self.row(
+            """SELECT COUNT(*) AS visits,
+                      SUM(CASE WHEN b.status = 'no_show' THEN 1 ELSE 0 END) AS no_shows,
+                      MAX(CASE WHEN b.status = 'attended' THEN c.starts_at END) AS last_visit
+               FROM bookings b JOIN classes c ON c.id = b.class_id
+               WHERE b.member_id = ? AND c.starts_at < ?""", (member_id, now))
+        fav = self.row(
+            """SELECT COALESCE(t.name, c.title) AS name, COUNT(*) AS n
+               FROM bookings b JOIN classes c ON c.id = b.class_id
+               LEFT JOIN class_types t ON t.id = c.type_id
+               WHERE b.member_id = ? AND b.status = 'attended'
+               GROUP BY COALESCE(t.name, c.title) ORDER BY n DESC, name LIMIT 1""", (member_id,))
+        visits = int(row["visits"] or 0) if row else 0
+        attended = self.row(
+            "SELECT COUNT(*) AS n FROM bookings WHERE member_id = ? AND status = 'attended'", (member_id,))
+        return {"visits": int(attended["n"] or 0) if attended else 0,
+                "no_shows": int(row["no_shows"] or 0) if row else 0,
+                "last_visit": (row["last_visit"] if row else None),
+                "favourite": fav["name"] if fav else "",
+                "favourite_n": int(fav["n"] or 0) if fav else 0}
+
+    def expiry_notice_days(self):
+        """How far ahead to warn that a pack is about to run out."""
+        raw = self.db.execute("SELECT value FROM settings WHERE key = 'expiry_notice_days'").fetchone()
+        try:
+            days = int(raw["value"]) if raw else 14
+        except (TypeError, ValueError):
+            days = 14
+        return days if 1 <= days <= 90 else 14
 
     def dismiss_promotion(self, booking_id, member_id):
         """Mark a waitlist-promotion notification banner as seen by the member."""
@@ -860,18 +1178,55 @@ class Studio:
             first = datetime.strptime(month + "-01", "%Y-%m-%d").date()
         except ValueError:
             first = self.today().replace(day=1)
-        month = first.strftime("%Y-%m")
-        days_in_month = ((first.replace(day=28) + timedelta(days=4)).replace(day=1) - first).days
-        sales = self.rows("SELECT * FROM purchases WHERE status = 'active' AND method != 'adjust' AND substr(created_at, 1, 7) = ? ORDER BY id DESC", (month,))
-        by_plan, daily = {}, {d: 0 for d in range(1, days_in_month + 1)}
+        span = ((first.replace(day=28) + timedelta(days=4)).replace(day=1) - first).days
+        last = first + timedelta(days=span - 1)
+        r = self.report_between(first, last)
+        r.update(period="month", month=first.strftime("%Y-%m"),
+                 prev=(first - timedelta(days=1)).strftime("%Y-%m"),
+                 next=(first + timedelta(days=span)).strftime("%Y-%m"))
+        return r
+
+    def report_period(self, period="month", anchor=None):
+        """Same numbers, but for a week or last month as well. `period` is week|month|last_month."""
+        today = anchor or self.today()
+        if period == "week":
+            start = today - timedelta(days=today.weekday())
+            end = start + timedelta(days=6)
+        elif period == "last_month":
+            end = today.replace(day=1) - timedelta(days=1)
+            start = end.replace(day=1)
+        else:
+            period = "month"
+            start = today.replace(day=1)
+            span = ((start.replace(day=28) + timedelta(days=4)).replace(day=1) - start).days
+            end = start + timedelta(days=span - 1)
+        r = self.report_between(start, end)
+        r.update(period=period, start=start.isoformat(), end=end.isoformat())
+        return r
+
+    def report_between(self, start, end):
+        """Everything the reports page shows, for an inclusive date range."""
+        lo, hi = start.isoformat(), end.isoformat()
+        sales = self.rows(
+            "SELECT * FROM purchases WHERE status = 'active' AND method != 'adjust' "
+            "AND substr(created_at, 1, 10) BETWEEN ? AND ? ORDER BY id DESC", (lo, hi))
+        by_plan, daily = {}, {}
+        day = start
+        while day <= end:
+            daily[day.isoformat()] = 0
+            day += timedelta(days=1)
         for s in sales:
-            entry = by_plan.setdefault(s["name"], {"name": s["name"], "count": 0, "revenue": 0})
+            name = s["name"] or "-"
+            entry = by_plan.setdefault(name, {"name": name, "count": 0, "revenue": 0})
             entry["count"] += 1
             entry["revenue"] += s["price"]
-            daily[int(s["created_at"][8:10])] += s["price"]
+            key = s["created_at"][:10]
+            if key in daily:
+                daily[key] += s["price"]
         classes = self.rows(
             f"SELECT c.id, c.title, c.starts_at, c.capacity, c.instructor, t.name AS type_name, {COUNTS} "
-            "FROM classes c LEFT JOIN class_types t ON t.id = c.type_id WHERE substr(c.starts_at, 1, 7) = ?", (month,))
+            "FROM classes c LEFT JOIN class_types t ON t.id = c.type_id "
+            "WHERE substr(c.starts_at, 1, 10) BETWEEN ? AND ?", (lo, hi))
 
         def group(key):
             out = {}
@@ -896,21 +1251,23 @@ class Studio:
         marked = sum(c["attended"] + c["no_show"] for c in classes)
         top = self.rows(
             """SELECT m.id, m.name, COUNT(*) AS visits FROM bookings b JOIN classes c ON c.id = b.class_id
-               JOIN members m ON m.id = b.member_id WHERE b.status = 'attended' AND substr(c.starts_at, 1, 7) = ?
-               GROUP BY m.id ORDER BY visits DESC, m.name LIMIT 5""", (month,))
+               JOIN members m ON m.id = b.member_id WHERE b.status = 'attended'
+                 AND substr(c.starts_at, 1, 10) BETWEEN ? AND ?
+               GROUP BY m.id ORDER BY visits DESC, m.name LIMIT 5""", (lo, hi))
         return {
-            "month": month, "prev": (first - timedelta(days=1)).strftime("%Y-%m"),
-            "next": (first + timedelta(days=days_in_month)).strftime("%Y-%m"),
+            "start": lo, "end": hi, "period": "range",
             "revenue": sum(s["price"] for s in sales), "sales": sales, "sales_count": len(sales),
             "by_plan": sorted(by_plan.values(), key=lambda e: -e["revenue"]),
-            "daily": [{"day": d, "amount": a} for d, a in daily.items()],
+            "daily": [{"day": int(k[8:10]), "date": k, "amount": v} for k, v in daily.items()],
             "classes": len(classes), "booked": booked, "attended": sum(c["attended"] for c in classes),
             "no_show": sum(c["no_show"] for c in classes),
             "fill": round(100 * booked / capacity) if capacity else 0,
             "no_show_rate": round(100 * sum(c["no_show"] for c in classes) / marked) if marked else 0,
             "by_type": group(lambda c: c["type_name"] or c["title"]), "by_instructor": group(lambda c: c["instructor"]),
             "weekdays": weekdays, "top_members": top,
-            "new_members": self.row("SELECT COUNT(*) AS n FROM members WHERE substr(created_at, 1, 7) = ?", (month,))["n"],
+            "new_members": self.row(
+                "SELECT COUNT(*) AS n FROM members WHERE substr(created_at, 1, 10) BETWEEN ? AND ?",
+                (lo, hi))["n"],
         }
 
     # ---------------------------------------------------------------- exports
@@ -927,16 +1284,19 @@ class Studio:
                          [[m["id"], m["name"], m["email"], m["phone"], m["credits"], "yes" if m["unlimited"] else "",
                            m["upcoming"], m["visits"], (m["last_visit"] or "")[:10], m["created_at"][:10]] for m in self.list_members()])
 
-    def export_sales(self, month):
+    def export_sales(self, month=None, start=None, end=None):
+        lo, hi = (start, end) if start and end else (f"{month}-01", f"{month}-31")
         rows = self.rows("""SELECT p.id, p.created_at, m.name, p.name AS plan, p.kind, p.price, p.method, p.starts_on, p.expires_on, p.status, p.note
-                            FROM purchases p JOIN members m ON m.id = p.member_id WHERE p.method != 'adjust' AND substr(p.created_at, 1, 7) = ? ORDER BY p.id""", (month,))
+                            FROM purchases p JOIN members m ON m.id = p.member_id WHERE p.method != 'adjust'
+                              AND substr(p.created_at, 1, 10) BETWEEN ? AND ? ORDER BY p.id""", (lo, hi))
         return self._csv(["id", "date", "member", "plan", "type", "price", "method", "starts", "expires", "status", "note"],
                          [[r["id"], r["created_at"], r["name"], r["plan"], r["kind"], r["price"], r["method"], r["starts_on"],
                            r["expires_on"] or "", r["status"], r["note"]] for r in rows])
 
-    def export_bookings(self, month):
+    def export_bookings(self, month=None, start=None, end=None):
+        lo, hi = (start, end) if start and end else (f"{month}-01", f"{month}-31")
         rows = self.rows("""SELECT c.starts_at, c.title, c.instructor, m.name, m.email, b.status FROM bookings b
                             JOIN classes c ON c.id = b.class_id JOIN members m ON m.id = b.member_id
-                            WHERE substr(c.starts_at, 1, 7) = ? ORDER BY c.starts_at, m.name""", (month,))
+                            WHERE substr(c.starts_at, 1, 10) BETWEEN ? AND ? ORDER BY c.starts_at, m.name""", (lo, hi))
         return self._csv(["class_start", "class", "instructor", "member", "email", "status"],
                          [[r["starts_at"], r["title"], r["instructor"], r["name"], r["email"], r["status"]] for r in rows])

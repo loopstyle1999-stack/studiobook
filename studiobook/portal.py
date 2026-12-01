@@ -16,6 +16,8 @@ def register(app, studio, set_user_password=None):
             if not member_id or studio.member(member_id) is None:
                 session.pop("member_id", None)
                 return redirect(url_for("member_login"))
+            who = studio.member(member_id)
+            studio.set_actor(f"member: {who['name']}")
             return view(member_id, *args, **kwargs)
 
         return wrapper
@@ -53,7 +55,10 @@ def register(app, studio, set_user_password=None):
         except (TypeError, ValueError):
             chosen_d0 = today
         if not (today <= chosen_d0 <= today + timedelta(days=span - 1)):
-            chosen = today.isoformat()
+            chosen_d0 = today
+        # always keep the canonical form on hand — every comparison below uses it,
+        # and a bad ?day= must not blow up further down
+        chosen = chosen_d0.isoformat()
         type_id = to_int(request.args.get("type"))
         classes = [c for c in data["upcoming"] if c["starts_at"][:10] == chosen and (not type_id or c["type_id"] == type_id)]
 
@@ -131,6 +136,14 @@ def register(app, studio, set_user_password=None):
     @member_page
     def member_account(member_id):
         return render_template("me_account.html", d=studio.portal(member_id), tab="account")
+
+    @app.get("/me/notices")
+    @member_page
+    def member_notices(member_id):
+        items = studio.notices(member_id)
+        # paint the unread ones, then clear the badge — opening the list counts as reading it
+        studio.mark_notices_read(member_id)
+        return render_template("me_notices.html", items=items, tab="account")
 
     @app.post("/me/book")
     @member_page

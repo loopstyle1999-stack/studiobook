@@ -1,5 +1,5 @@
 {% extends "base_public.html" %}
-{% block topright %}<span class="credit-chip">{% if d.member.unlimited %}&infin;{% else %}{{ t('credits_n', n=d.member.credits) }}{% endif %}</span>{% endblock %}
+{% block topright %}{% with unread = d.unread %}{% include "_bell.html" %}{% endwith %}{% with member = d.member %}{% include "_credits.html" %}{% endwith %}{% endblock %}
 {% block body %}
 <h1 style="margin:.2rem 0 .4rem">{{ t('tab_bookings') }}</h1>
 <div id="bookings" data-swap>
@@ -35,7 +35,8 @@
 {% for c in waiting %}
 <div class="cls" style="--c:{{ c.color }}">
   <div class="time">{{ hhmm(c.starts_at) }}<small>{{ day_label(c.starts_at) }}</small></div>
-  <div class="meta"><b>{{ c.title }}</b><small>{{ c.instructor }}</small></div>
+  <div class="meta"><b>{{ c.title }}</b><small>{{ c.instructor }}</small>
+    <small class="wait-pos">{% if c.wait_pos == 1 %}{{ t('wait_position_first') }}{% else %}{{ t('wait_position', n=c.wait_pos, total=c.wait_total) }}{% endif %}</small></div>
   <form method="post" data-async action="{{ url_for('member_leave', entry_id=c.my_waitlist) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="ghost sm">{{ t('leave_waitlist') }}</button></form>
 </div>
 {% endfor %}{% endif %}

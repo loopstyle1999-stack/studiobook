@@ -1,0 +1,67 @@
+{% extends "admin_base.html" %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>{{ t('audit_title') }}</h1>
+    <p class="muted">{{ t('audit_hint') }}</p>
+  </div>
+  <div class="row center"><span class="pill">{{ t('audit_count', n=total) }}</span></div>
+</div>
+
+<form method="get" class="row center" style="margin-bottom:1.1rem;gap:.9rem">
+  <label class="inline">{{ t('audit_who') }}
+    <select name="actor" onchange="this.form.submit()">
+      <option value="">{{ t('all') }}</option>
+      {% for a in actors %}<option value="{{ a }}"{{ ' selected' if a == actor }}>{{ a }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="inline">{{ t('audit_action') }}
+    <select name="action" onchange="this.form.submit()">
+      <option value="">{{ t('all') }}</option>
+      {% for k, label in labels.items() %}<option value="{{ k }}"{{ ' selected' if k == action }}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if actor or action %}<a class="btn ghost sm" href="{{ url_for('admin_audit') }}">{{ t('clear') }}</a>{% endif %}
+</form>
+
+{% if rows %}
+<section class="card tablewrap"><table>
+  <tr>
+    <th class="nowrap">{{ t('audit_when') }}</th>
+    <th>{{ t('audit_who') }}</th>
+    <th>{{ t('audit_action') }}</th>
+    <th>{{ t('audit_target') }}</th>
+    <th>{{ t('audit_detail') }}</th>
+    <th></th>
+  </tr>
+  {% for r in rows %}
+  <tr>
+    <td class="nowrap muted">{{ r.created_at }}</td>
+    <td>{{ r.actor }}</td>
+    <td><span class="pill">{{ labels.get(r.action, r.action) }}</span></td>
+    <td class="muted">{{ r.target }}</td>
+    <td>{{ r.detail }}</td>
+    <td class="right nowrap">
+      {% if r.action in ('sale', 'credit_add') and r.ref and r.id not in undone %}
+      <form method="post" action="{{ url_for('admin_undo_audit', entry_id=r.id) }}" class="inline" data-confirm="{{ t('confirm_undo') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="ghost sm">{{ t('undo') }}</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></section>
+{% else %}
+<div class="empty">{{ t('audit_empty') }}</div>
+{% endif %}
+
+{% if total > per %}
+<div class="row center" style="margin-top:1rem">
+  {% set pages = (total // per) + (1 if total % per else 0) %}
+  {% if pageno > 1 %}<a class="btn ghost sm" href="{{ url_for('admin_audit', page=pageno-1, actor=actor, action=action) }}">{{ t('prev') }}</a>{% endif %}
+  <span class="muted">{{ pageno }} / {{ pages }}</span>
+  {% if pageno < pages %}<a class="btn ghost sm" href="{{ url_for('admin_audit', page=pageno+1, actor=actor, action=action) }}">{{ t('next') }}</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

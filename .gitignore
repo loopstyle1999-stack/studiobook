@@ -21,3 +21,6 @@ preview.html
 /*.png
 /icon-source*.html
 /smoke.py
+
+# local agent workspace data
+.workbuddy-ai/

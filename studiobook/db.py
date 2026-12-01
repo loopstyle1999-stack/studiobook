@@ -79,6 +79,27 @@ CREATE TABLE IF NOT EXISTS class_types (
     capacity INTEGER NOT NULL DEFAULT 10,
     active INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    kind TEXT NOT NULL,
+    ref INTEGER NOT NULL DEFAULT 0,
+    extra TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    read_at TEXT NOT NULL DEFAULT '',
+    UNIQUE (member_id, kind, ref, extra)
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    ref INTEGER NOT NULL DEFAULT 0,
+    amount INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at DESC);
 CREATE TABLE IF NOT EXISTS instructors (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
@@ -88,11 +109,16 @@ CREATE TABLE IF NOT EXISTS instructors (
 
 # Columns added after v0.2. Databases created by older versions are upgraded in place.
 NEW_COLUMNS = {
+    "audit_log": {
+        "ref": "INTEGER NOT NULL DEFAULT 0",
+        "amount": "INTEGER NOT NULL DEFAULT 0",
+    },
     "members": {
         "phone": "TEXT NOT NULL DEFAULT ''",
         "notes": "TEXT NOT NULL DEFAULT ''",
         "code_hash": "TEXT NOT NULL DEFAULT ''",
         "created_at": "TEXT NOT NULL DEFAULT ''",
+        "last_swept": "TEXT NOT NULL DEFAULT ''",
     },
     "classes": {
         "duration_min": "INTEGER NOT NULL DEFAULT 60",
@@ -123,6 +149,8 @@ def connect(path: str) -> sqlite3.Connection:
     # Early versions accepted "2026-12-01T09:00"; store one format so dates sort correctly.
     conn.execute("UPDATE classes SET starts_at = replace(starts_at, 'T', ' ') WHERE starts_at LIKE '%T%'")
     migrate_credits(conn)
+    # v0.6 wrote the log reason straight into the plan name; blank it so the UI can translate it
+    conn.execute("UPDATE purchases SET name = '' WHERE name = 'Credits added'")
     conn.commit()
     return conn
 

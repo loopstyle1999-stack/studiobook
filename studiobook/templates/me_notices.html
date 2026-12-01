@@ -1,0 +1,41 @@
+{% extends "base_public.html" %}
+{% block topright %}{% with unread = 0 %}{% include "_bell.html" %}{% endwith %}{% endblock %}
+{% block body %}
+<div class="me-head">
+  <h1>{{ t('notices') }}</h1>
+  <p class="muted">{{ t('notices_hint') }}</p>
+</div>
+{% if items %}
+<div class="card list notices">
+  {% for n in items %}
+  <div class="notice{{ ' unread' if n.unread }}">
+    <span class="notice-ico" aria-hidden="true">
+      {% if n.kind == 'promo' %}
+        <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+      {% elif n.kind == 'expiry' %}
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      {% else %}
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      {% endif %}
+    </span>
+    <span class="grow">
+      {% if n.kind == 'promo' %}
+        <b>{{ t('notice_promo', title=n.data.title, when=day_label(n.data.at) ~ ' ' ~ hhmm(n.data.at)) }}</b>
+        <small>{{ t('notice_promo_hint') }}</small>
+      {% elif n.kind == 'expiry' %}
+        <b>{% if n.data.days is not none and n.data.days <= 0 %}{{ t('expiry_today', name=n.data.name, date=n.data.date) }}{% else %}{{ t('expiry_banner', name=n.data.name, days=n.data.days, date=n.data.date) }}{% endif %}</b>
+        <small>{{ t('notice_expiry_hint') }}</small>
+      {% else %}
+        <b>{{ t('notice_soon', title=n.data.title, when=day_label(n.data.at) ~ ' ' ~ hhmm(n.data.at)) }}</b>
+        <small>{{ t('notice_soon_hint') }}</small>
+      {% endif %}
+    </span>
+    <small class="muted nowrap">{{ n.created_at[:16] }}</small>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">{{ t('notices_empty') }}</div>
+{% endif %}
+{% endblock %}
+{% block tabbar %}{% include "_tabbar.html" %}{% endblock %}

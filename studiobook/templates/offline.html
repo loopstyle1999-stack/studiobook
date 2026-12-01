@@ -1,2 +1,38 @@
 {% extends "base_public.html" %}
-{% block body %}<div class="hero"><h1>{{ t('offline_title') }}</h1><p>{{ t('offline_text') }}</p></div>{% endblock %}
+{% block body %}
+<div class="hero">
+  <h1>{{ t('offline_title') }}</h1>
+  <p>{{ t('offline_text') }}</p>
+</div>
+<div class="note" style="margin-bottom:1.2rem">
+  <b>{{ t('offline_local_title') }}</b><br>
+  {{ t('offline_local_hint') }}
+</div>
+<button type="button" id="retry" data-retry="{{ t('offline_retry') }}">{{ t('offline_retry') }}</button>
+<p class="muted" style="margin-top:.9rem;font-size:.82rem">{{ t('offline_auto') }}</p>
+<script>
+  (function () {
+    var btn = document.getElementById("retry");
+    var busy = false;
+    function tryAgain() {
+      if (busy) { return; }
+      busy = true;
+      if (btn) { btn.textContent = "…"; }
+      // 打一个不可能被 service worker 缓存的探针：失败就当服务器还没起来
+      fetch("/login?probe=" + Date.now(), { cache: "no-store" })
+        .then(function (r) {
+          if (r.ok) { location.replace("/login"); }
+          else { throw new Error(r.status); }
+        })
+        .catch(function () {
+          busy = false;
+          if (btn) { btn.textContent = btn.getAttribute("data-retry"); }
+        });
+    }
+    if (btn) { btn.addEventListener("click", tryAgain); }
+    // 服务器重启后自动回到登录页，不用手动刷新
+    setInterval(tryAgain, 4000);
+    tryAgain();
+  })();
+</script>
+{% endblock %}

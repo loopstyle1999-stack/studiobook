@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 3600 行（其中 `i18n.py` 1071 行是三种语言的文案），前端 2 个文件（`app.css` 960 行 / `app.js` 944 行），24 个模板
-- 测试：91 个，全部通过（`python -m pytest -q`，约 25 秒）
+- 测试：115 个，全部通过（`python -m pytest -q`，约 30 秒）
 
 ---
 
@@ -160,7 +160,12 @@ tenants/tenant-xxxxxxxx.db  之后新建的每个机构一个文件
 
 - **不用圆角、不用阴影、不用渐变**；卡片 = 纸色 + 1px 发丝线
 - 主按钮是**墨色实心**，hover 时朱红从底部扫上来（`::after` + `translateY`）
-- 标题用衬线显示字族（Latin 衬线 + 中文黑体混排），数字用 Georgia 旧式数字
+- **字体是圆体系**（2026-12 改）：`--font-sans` = Quicksand → ZCOOL KuaiLe → YouYuan；
+  `--font-display` = Quicksand → ZCOOL KuaiLe。Latin 与数字走 Quicksand，中文走站酷快乐体，
+  幼圆只作兜底。Quicksand 的 woff2（28KB）放在 `static/fonts/`，站酷快乐体按 Google 的
+  93 个 unicode-range 切片放在 `static/fonts/zcool/`，CSS 是 `static/fonts/zcool.css`
+  ——**切片必须按 CSS 里出现的顺序下载并对应命名**，顺序错了字符会静默回落到黑体（踩过）。
+- 检查台号码等需要逐字辨认的地方仍走 `ui-monospace`，不要跟着换
 - 小标签是「字距拉开的大写微字」（`.pill` / `h2` / `.nav a`）
 - 全局纸纹：`body::after` 一层 SVG 噪点（`opacity .05`）
 - 暗色模式靠 `@media (prefers-color-scheme: dark)`，所有颜色都必须走变量
@@ -179,13 +184,38 @@ tenants/tenant-xxxxxxxx.db  之后新建的每个机构一个文件
 | 无刷新切日期 | 点日历/筛选 | `[data-swap]` 区域 fetch + `DOMParser` + `replaceChild` + `pushState` | fetch 失败整页跳 |
 | 预约/取消无跳转 | 表单 `data-async` | `FormData(form, submitter)` POST → 抽 `.flash` 变 toast → 替换区域 | 失败只提示 |
 | 课时飞入 | 预约成功 | Web Animations API，34px 方块从按钮飞到课时计数 | 减少动效时隐藏 |
+
+**课时计数器（学员端顶栏）**：`templates/_credits.html` 一个片段，`me_home` / `me_bookings` / `me_account` 用
+`{% with member = d.member %}{% include "_credits.html" %}{% endwith %}` 引入。结构是 `<b>数字</b><span>标签</span>`，
+样式在 `app.css` 的 `.credit-chip`：数字用 `--font-display`（Quicksand）撑视觉重量，标签缩到 `.56rem` 等宽字距，两者之间一根
+1px 短竖线分隔，**不加外框**（原来的全包围框 + 26px 主题按钮会变成两个互相抢的按钮）。
+文案走 `credits_word` / `credit_one` / `credits_none` 三个 key（英文 Credits / Credit left / No credits），
+余额 0 时整块加 `.low` 变朱红。`plans` 里不限次时数字位是 `∞`、标签换 `unlimited`。
+`app.js` 的 `swapRegion()` 是**克隆子节点**而不是写 `textContent`——不然无刷新预约后 `<b>`/`<span>` 结构会被抹平。
+
+**课时套餐卡 = 水箱（`me_account.html` 的 `.planbox`）**：每张卡是一只能装水的箱子，水位 = `credits_left / credits_total`。
+模板算好百分比塞进内联 `--lvl`，CSS 用 `--h: calc(var(--lvl) * .88)` 换算成实际高度（留 12% 空气，水线永远不贴边）。
+水面是两层 `mask` 波浪（160px / 104px 两个周期，9s 与 13s 反向漂移），水色是主题令牌 `--water` / `--water-deep`
+（浅色 `#2f6b8a` 28%/46%，深色 `#7fc3d4` 20%/34%）；水里还有缓慢横移的高光 `::before` 和三颗上浮气泡。
+文字**贴底对齐**（`align-items: flex-end`），水从底部涨上来，所以文字永远在水里，水线只在它上方移动。
+空卡（`lvl == 0`）不渲染波浪层，换成 `.tank.empty` + 一条底线，卡片保持不透明——**不要**再写 `background: transparent`，
+那会让天空背景透上来（这是上一版被吐槽的点）。已用完的卡底部小字换 `credits_used_up`。
+
+**天空按钮 = 唯一的显示开关**（`app.js` 末尾的 `Sky` 模块，模板是 `_sky.html`）：一个键 `localStorage.sky`
+（morning / afternoon / night），顶栏一个按钮循环三态。**UI 主题由它推导**：`night` → `data-theme="dark"`，
+其余 → `light`。这不是偷懒——夜晚如果只换背景不换界面，深色文字会落在深色天空上看不见（踩过）。
+所以**没有独立的主题按钮了**，`_theme.html` 已删，别再单独加回来。
+首屏由 head 内联脚本用同一套推导先定好，避免闪一下；`sky` 没存过时按「系统深色 ? night : 小时数」给初值，
+每分钟复查一次，标签页开着跨过正午会自动从早漂到午。
+
 | 命令面板 | `Ctrl/⌘ + K` | 从 `.side .nav` 自动生成条目（跟随 i18n） | — |
 | 拖拽换时间 | 拖课程块中间 | pointer 事件 + `elementFromPoint` 找列 + 15 分钟吸附 | 保留点击进详情 |
 | 拖底边改时长 | 拖课程块底部 10px | 同上，改 `height` 即分钟数，POST `/resize` | — |
 | 实时座位数 | 每 15s | `GET /admin/live` 轮询，只改文本 + 闪一下 | 后台标签页暂停 |
 | 前台签到台 | `/` 聚焦输入 | 客户端筛选 `[data-booking]`，回车 POST `/mark` | — |
 | 光标聚光 | 鼠标在卡片上 | `pointermove` 设 `--mx/--my`，`.card::after` 径向渐变 | 触屏关闭 |
-| 墨晕背景 + 宠物 | 常驻（公开页） | `flow.js`：canvas 30fps 漂移；宠物宽屏悬浮在左侧留白、窄屏停靠进顶栏；点开是打卡/喂食卡片，Lv.3 起加围巾、Lv.5 起加头顶标记 | 减少动效时都隐藏 |
+| 天空背景 | 常驻（公开页 + 后台） | **三种互不混合的背景，用顶栏按钮切换**：`data-sky=morning`（冷蓝 + 左上半隐的太阳）、`afternoon`（整片暖橙 + 右中暖太阳，不含蓝色）、`night`（深蓝星空 + 月亮）。背景、云色、风筝投影、太阳/星星全部只看 `data-sky`，不看主题。`#flow-bg` 是纯 CSS 渐变；`flow.js` 生成云 / 7 只风筝（窄屏 5 只）/ 火箭三类 DOM 对象，一个 30fps 物理循环统一驱动：风、朝指针聚拢、靠近时散开、彼此互斥；按住可抓起（临时移到 `#sky-drag` 层），松手带惯性并重新跟随；火箭每 1.8–3.6 秒发射、带尾迹粒子；星星与月亮常驻，只在 `data-sky=night` 时显示 | 减少动效时整层隐藏 |
+| 宠物 | 常驻（公开页） | `flow.js` 用 `transform` 定位：默认宽屏在左侧留白、窄屏停靠顶栏；**按住可拖到屏幕任意位置**（拖动超过 5px 才算拖，轻点仍是打开卡片），位置存 `localStorage.pet.pos`（按比例存，缩放窗口后自动夹回可视区）；拖到顶部 52px 内或双击回原位；卡片与气泡会按宠物所在象限自动翻到下方/右对齐。点开是打卡/喂食卡片，Lv.3 起加围巾、Lv.5 起加头顶标记 | 减少动效时隐藏 |
 
 所有动效统一在 `@media (prefers-reduced-motion: reduce)` 里降级，**新加的动效也要遵守**。
 
@@ -222,7 +252,7 @@ return redirect(url_for("admin_xxx"))
 
 1. **i18n 三语必须齐**。`tests/test_api.py` 会检查每种语言都有全部键，少一个就红。
    加文案：在 `i18n.py` 三个字典里各加一行，键名一致。
-2. **改完必须跑测试**：`.venv\Scripts\python.exe -m pytest -q`，91 个用例。
+2. **改完必须跑测试**：`.venv\Scripts\python.exe -m pytest -q`，115 个用例。
 3. **不要提交** `*.db`、`registry.db`、`tenants/`、`.secret-key`、`admin-password.txt`（`.gitignore` 已处理，别手滑 `git add -f`）。
 4. **不要在 core 里加租户条件**（见第 3 节）。
 5. **不要用整页刷新替代已有的局部刷新**，那会退化体验；新页面要局部更新时复用 `[data-swap]` 模式。
@@ -256,11 +286,28 @@ return redirect(url_for("admin_xxx"))
 cd D:\workbuddy\studiobook && .venv\Scripts\python.exe -m pytest -q
 ```
 
+**逐页渲染检查**（不占端口，直接注入 session，两个角色 11 个页面各看一眼）
+
+```bash
+cd D:\workbuddy\studiobook && .venv\Scripts\python.exe smoke.py
+```
+
+登录页是统一入口（`/login?role=student|teacher`），老的 `/me/login`、`/admin/login` 会 302 过去；
+所以脚本里**不要**用访问码 POST `/me/login` 去换 cookie，直接用 `SecureCookieSessionInterface()`
+把 session 签出来最稳：
+
+```python
+from flask.sessions import SecureCookieSessionInterface
+cookie = SecureCookieSessionInterface().get_signing_serializer(app).dumps(
+    {"csrf": "t", "member_id": 1, "user_id": 1, "group_id": 1})     # 教师端换 admin / admin_id / admin_group
+```
+
 **登录态注入（Playwright，已装在 `.venv` 里）**
 
 ```python
 import os, sqlite3
 os.environ["STUDIOBOOK_DB"] = "D:/workbuddy/studiobook/studiobook.db"
+from flask.sessions import SecureCookieSessionInterface
 from studiobook.app import create_app
 from playwright.sync_api import sync_playwright
 
@@ -268,11 +315,9 @@ app = create_app()
 reg = sqlite3.connect("registry.db"); reg.row_factory = sqlite3.Row
 admin = reg.execute("SELECT * FROM admins LIMIT 1").fetchone()
 
-with app.test_client() as c:
-    with c.session_transaction() as s:
-        s["admin"] = True; s["admin_id"] = admin["id"]; s["admin_group"] = admin["group_id"]
-        c.get("/admin")
-    cookie = c.get_cookie("session").value        # 学员端改成 user_id/group_id/member_id
+cookie = SecureCookieSessionInterface().get_signing_serializer(app).dumps(
+    {"admin": True, "admin_id": admin["id"], "admin_group": admin["group_id"]})
+# 学员端换成：{"csrf": "t", "member_id": 1, "user_id": 1, "group_id": 1}
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -322,15 +367,47 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 
 ## 12. 建议的下一步（按性价比排序）
 
-1. **候补补位通知**：`_promote()` 现在只返回 member_id 列表。可加 `notifications` 表或给
-   `bookings` 加 `promoted_at`，在学员端首页顶部显示「你已从候补转为正式预约」的可关闭横幅。
-   注意：`_promote` 在 `cancel()` 的事务里，写通知要在同一事务内。
-2. **学员端签到二维码**：`/me/bookings` 每条预约生成一个短码（booking id + HMAC），
-   前台扫码即可签到，替代手输姓名。扫码端可复用 `/admin/today` 的 desk 模块。
-3. **报表同比与导出图表**：`admin_reports.html` 已有柱状图与 CSV 导出，可加「与上周/上月对比」
-   与 PNG/SVG 导出（纯前端 canvas 即可）。
-4. **课表周视图键盘操作**：拖拽目前只能鼠标。可用「选中课程块 → 方向键移动 15 分钟 → Enter 保存」补齐。
-5. **移动端签到**：`.tg` 在 <980px 会隐藏成 agenda 列表，拖拽在手机上没有入口，可考虑长按菜单「改时间/改时长」。
+1. **课表周视图键盘操作**：拖拽目前只能鼠标。可用「选中课程块 → 方向键移动 15 分钟 → Enter 保存」补齐。
+2. **移动端排课**：`.tg` 在 <980px 会隐藏成 agenda 列表，拖拽在手机上没有入口，可考虑长按菜单「改时间/改时长」。
+3. **教练课时费结算**：报表已有每位教练的带课数/人次/满座率（`report()["by_instructor"]`），
+   加一张费率表就能算课时费，导出 CSV 给财务。
+4. **报表图表导出**：已有柱状图与 CSV，可加 PNG/SVG 导出（纯前端 canvas 即可）。
+5. **通知只走站内**：定时扫描已经补上（`_sweeper`），但外发只有 SMTP 一条路，短信/微信还没接。
+
+---
+
+## 12c. 2026-12-01 晚 修的一批毛病
+
+| 问题 | 处理 |
+|---|---|
+| 套餐卡标题写着英文 "Credits added" | 那本来是 `credit_log` 的 reason 被当成了套餐名。`add_credits` 现在存空名字，`plan_name()` 模板函数按语言渲染「赠送课时」，`db.connect()` 里顺手把历史数据刷成空 |
+| 编辑课程报错后，填的内容全没了 | 路由改成出错时**不跳转**，带着 `form` 重新渲染，模板用 `f.title if f else c.title` 回填；同时 flash 错误 |
+| 中文首屏从黑体跳到圆体 | Google 的 93 个 unicode-range 切片合并成 `fonts/zcool-kuaile.woff2`（871KB，`fonttools` 转的），两个模板里 `preload` 它，一次请求赶在首屏前到 |
+| 报表只有月视图 | `report_between(start, end)` 打底，`report_period('week'|'month'|'last_month')` 三种周期，导出 CSV 也支持 `?start=&end=`；对比文案改成「对比上一期」 |
+| 课表打印不了 | `.print-only` 打印头 + `@media print` 隐藏侧栏/顶栏/天空/工具栏，课表页加「打印」按钮（`[data-print]`） |
+| 审计只能看不能撤 | `audit_log` 加 `ref`/`amount` 两列；售卡与手工加课时记录 `ref` 指向那张卡，撤销 = 作废它。已撤销的条目不再显示按钮（查 `action='undo'` 且 `ref` 匹配） |
+| 通知要等学员打开才生成 | `main()` 启动 `_sweeper` 守护线程（默认 30 分钟，`STUDIOBOOK_SWEEP_SECONDS` 可调，`STUDIOBOOK_NO_SWEEP=1` 关掉），遍历所有机构跑 `sweep_all()`。**只在 `main()` 里启动，`create_app` 不启**，所以测试不会多线程 |
+| 每次打开学员页都写库 | `members.last_swept` 记住当天扫过没有，`portal()` 一天只扫一次；`sweep_all()` 不走这个限制 |
+| 键盘用户要 Tab 过整个顶栏 | 两个基础模板加 `.skip-link`（第一个 Tab 就聚焦它），正文加 `id="main"` |
+
+测试 111 → **115**（新增撤销的 4 个用例）。
+
+---
+
+## 12b. 2026-12-01 加的功能（都带测试，见 `tests/test_features.py`）
+
+| 功能 | 入口 | 关键实现 |
+|---|---|---|
+| 课程就地编辑 | `/admin/classes/<id>` 右侧「编辑这节课」 | `core.update_class()`，用 `KEEP` 哨兵区分「不改」和「改成空」；**调高座位会自动从候补补人**；容量不能低于已报名数 |
+| 批量标未到场 | 课程详情名单下方（仅课程已开始且有未点名的人） | `core.mark_rest_no_show()`，幂等 |
+| 签到码可用 | 前台签到台输入框 | 行上本来就有 `data-code`，这次补了「去掉横线也能匹配」+ 纯数字按 booking id 精确匹配 |
+| 候补位次 | 学员课表 / 我的预约 | `portal()` 里用 `COUNT(*) WHERE o.id <= w.id` 算位置，`wait_pos` / `wait_total`；第 1 位显示「下一个就是你」 |
+| 出勤统计 | 我的 → 我的出勤 | `core.attendance_stats()`：到店次数、最常上的课、上次到店、爽约次数 |
+| 课时到期提醒 | 学员首页顶部横条 + 水箱卡片小字 | `portal()` 给 plans 加 `days_left` / `expiring_soon`，阈值 `expiry_notice_days`（默认 14 天，存 settings） |
+| 变更记录 | 后台侧栏「变更记录」`/admin/audit` | 新表 `audit_log`；`studio.set_actor()` 由 `admin_page` / `member_page` 每请求设置，`core.audit()` 写入。已覆盖售卡、作废、加课时、取消预约、取消课程、移动/编辑课程、点名 |
+| 站内通知 | 学员顶栏铃铛 → `/me/notices` | 新表 `notices`（`UNIQUE(member_id, kind, ref, extra)` 天然去重）；补位在 `_promote` 里发，开课/到期在 `portal()` 里惰性扫（`_sweep_notices`）。补位同时可发邮件——**只有设了 `STUDIOBOOK_SMTP_HOST` 才会真发**，否则静默跳过 |
+
+⚠️ 通知是**惰性生成**的：没人打开页面就不会有新通知。真要主动推送，得加定时任务（见第 4 条）。
 
 ---
 
@@ -366,7 +443,7 @@ studiobook/templates/admin_today.html    签到台 + 行数据属性 + 已签到
 
 接手后先确认这几件事，能省掉大半弯路：
 
-- [ ] `pytest -q` 是 91 passed
+- [ ] `pytest -q` 是 115 passed
 - [ ] 双击 `start.bat` 能打开登录页，`admin@local / studio2026` 能进后台
 - [ ] 改一行 `app.css` 刷新能看到变化；改一行模板**重启后**才看到变化
 - [ ] 学员端 `chensy@example.com` 能进课表，点日期不刷新页面

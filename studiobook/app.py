@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import secrets
 import sqlite3
 import tempfile
@@ -188,6 +189,12 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
     @app.template_global()
     def hhmm(value):
         return value[11:16]
+
+    @app.template_global()
+    def plan_name(purchase):
+        """A purchase with no name is a manual top-up; label it in the reader's language."""
+        name = (purchase["name"] if hasattr(purchase, "keys") else "") or ""
+        return name.strip() or translate(current_lang(), "credits_added_pack")
 
     @app.template_global()
     def booking_code(booking_id):
@@ -598,9 +605,49 @@ def ensure_member(registry, studio_for, group, user):
     return cur.lastrowid
 
 
+def _sweeper(app, interval=None):
+    """Every half hour, look for classes coming up and packs about to expire.
+
+    Notices are otherwise only created when a member opens the app, which makes
+    them useless as a reminder. Runs in a daemon thread off the server entry
+    point (not in create_app, so tests never spawn it).
+    """
+    from .db import connect as db_connect
+    from .registry import Registry
+
+    delay = interval or int(os.environ.get("STUDIOBOOK_SWEEP_SECONDS", "1800"))
+
+    def sweep_once():
+        registry = app.config.get("REGISTRY")
+        if registry is None:
+            app.config["STUDIO"].sweep_all()
+            return
+        for group in registry.groups():
+            tenant = Studio(db_connect(registry.tenant_path(group)))
+            try:
+                tenant.sweep_all()
+            finally:
+                tenant.db.close()
+
+    def loop():
+        while True:
+            try:
+                sweep_once()
+            except Exception:
+                pass  # a failed sweep must never take the server down
+            time.sleep(delay)
+
+    thread = threading.Thread(target=loop, name="notice-sweeper", daemon=True)
+    thread.start()
+    return thread
+
+
 def main():
     host = os.environ.get("STUDIOBOOK_HOST", "127.0.0.1")
-    create_app().run(host=host, port=int(os.environ.get("PORT", 5000)))
+    app = create_app()
+    if os.environ.get("STUDIOBOOK_NO_SWEEP", "") != "1":
+        _sweeper(app)
+    app.run(host=host, port=int(os.environ.get("PORT", 5000)))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 {% extends "base_public.html" %}
-{% block topright %}<span class="credit-chip">{% if d.member.unlimited %}&infin;{% else %}{{ t('credits_n', n=d.member.credits) }}{% endif %}</span>{% endblock %}
+{% block topright %}{% with unread = d.unread %}{% include "_bell.html" %}{% endwith %}{% with member = d.member %}{% include "_credits.html" %}{% endwith %}{% endblock %}
 {% block body %}
 <div class="me-head">
   <h1>{{ t('hello', name=d.member.name) }}</h1>
@@ -7,6 +7,11 @@
 </div>
 
 <div id="schedule" data-swap>
+{% for p in d.expiring %}
+<div class="promo-banner warn" role="status">
+  <span>{% if p.days_left <= 0 %}{{ t('expiry_today', name=p.name, date=p.expires_on) }}{% else %}{{ t('expiry_banner', name=p.name, days=p.days_left, date=p.expires_on) }}{% endif %}</span>
+</div>
+{% endfor %}
 {% for p in d.promotions %}
 <div class="promo-banner" role="status">
   <span>{{ t('promoted_banner', title=p.title, when=day_label(p.starts_at) ~ ' ' ~ hhmm(p.starts_at)) }}</span>
@@ -22,6 +27,7 @@
     <span>{% if cal.chosen_count %}{{ t('n_classes', n=cal.chosen_count) }}{% endif %}</span>
     <i class="chev" aria-hidden="true"></i>
   </summary>
+<div class="cal-body">
 <div class="cal">
   <div class="cal-h">
     {% if cal.prev %}<a class="cal-nav" href="{{ url_for('member_home', day=cal.prev, type=type_id) }}" aria-label="prev">&lsaquo;</a>
@@ -42,6 +48,22 @@
     {% endfor %}{% endfor %}
   </div>
   <div class="cal-foot"><a href="{{ url_for('member_home', day=cal.today, type=type_id) }}">{{ t('today') }}</a></div>
+</div>
+<aside class="cal-side">
+  <div class="cal-side-h">{{ cal.chosen_label }}</div>
+  {% if classes %}
+  <ul class="cal-side-list">
+    {% for c in classes[:5] %}
+    <li><span class="t">{{ hhmm(c.starts_at) }}</span><span class="n"><span class="dot" style="--c:{{ c.color }}"></span>{{ c.title }}</span><span class="p">{{ c.seats_left }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if classes|length > 5 %}<p class="cal-side-more">{{ t('n_classes', n=classes|length - 5) }}</p>{% endif %}
+  {% else %}
+  <p class="cal-side-empty">{{ t('no_classes_that_day') }}</p>
+  {% if next_day %}<a class="cal-side-next" href="{{ url_for('member_home', day=next_day, type=type_id) }}">{{ t('see_next_day') }} &rarr;</a>{% endif %}
+  {% endif %}
+  <div class="cal-side-foot">{{ t('credits_n', n=d.member.credits) if not d.member.unlimited else '&infin;'|safe }}</div>
+</aside>
 </div>
 </details>
 
@@ -73,6 +95,7 @@
       <div class="cls2-a">
         {% if c.my_booking %}<span class="pill ok">{{ t('s_booked') }}</span>
         {% elif c.my_waitlist %}
+          <div class="wait-pos">{% if c.wait_pos == 1 %}{{ t('wait_position_first') }}{% else %}{{ t('wait_position', n=c.wait_pos, total=c.wait_total) }}{% endif %}</div>
           <form method="post" data-async action="{{ url_for('member_leave', entry_id=c.my_waitlist) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="ghost sm">{{ t('leave_waitlist') }}</button></form>
         {% else %}
           <form method="post" data-async action="{{ url_for('member_book') }}">

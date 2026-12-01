@@ -1,15 +1,50 @@
 {% extends "base_public.html" %}
 {% from "_icons.html" import avatar %}
+{% block topright %}{% with unread = d.unread %}{% include "_bell.html" %}{% endwith %}{% with member = d.member %}{% include "_credits.html" %}{% endwith %}{% endblock %}
 {% block body %}
 <div class="who" style="margin:.2rem 0 1rem">{{ avatar(d.member.name, true) }}<div><h1>{{ d.member.name }}</h1><p class="muted">{{ d.member.email }}</p></div></div>
 <h3>{{ t('my_plans') }}</h3>
 {% for p in d.plans %}
-<div class="planbox {{ '' if p.active_now else 'off' }}">
-  <small>{{ p.name }}</small>
-  <div class="big">{% if p.kind == 'unlimited' %}&infin;{% else %}{{ t('credits_n', n=p.credits_left) }}{% endif %}</div>
-  <small>{% if p.expires_on %}{{ t('valid_until', date=p.expires_on) }}{% else %}{{ t('no_expiry') }}{% endif %}</small>
+{% set total = p.credits_total or 0 %}
+{% set left = p.credits_left or 0 %}
+{% if p.kind == 'unlimited' %}
+  {% set lvl = 100 %}
+{% elif total > 0 %}
+  {% set pct = (left * 100 / total) | round | int %}
+  {# a nearly-empty tank still shows a sliver, otherwise 1 credit looks the same as 0 #}
+  {% set lvl = 100 if pct > 100 else (5 if left and pct < 5 else pct) %}
+{% else %}
+  {% set lvl = 0 %}
+{% endif %}
+<div class="planbox {{ '' if p.active_now else 'off' }}" style="--lvl: {{ lvl }}%">
+  {% if lvl %}
+  <div class="tank" aria-hidden="true">
+    <div class="fill">
+      <span class="bub" style="--x: 18%; --t: 5.2s; --d: 0s"></span>
+      <span class="bub" style="--x: 47%; --t: 6.4s; --d: 1.7s"></span>
+      <span class="bub" style="--x: 73%; --t: 4.6s; --d: 3.1s"></span>
+    </div>
+    <span class="wave w1"></span>
+    <span class="wave w2"></span>
+  </div>
+  {% else %}
+  <div class="tank empty" aria-hidden="true"></div>
+  {% endif %}
+  <div class="plan-in">
+    <small>{{ plan_name(p) }}</small>
+    <div class="big">{% if p.kind == 'unlimited' %}&infin;{% else %}{{ t('credits_n', n=left) }}{% endif %}</div>
+    <small>{% if not p.active_now and not left %}{{ t('credits_used_up') }}{% elif p.expiring_soon %}{{ t('expires_in_days', n=p.days_left) }} &middot; {{ p.expires_on }}{% elif p.expires_on %}{{ t('valid_until', date=p.expires_on) }}{% else %}{{ t('no_expiry') }}{% endif %}</small>
+  </div>
 </div>
 {% else %}<div class="empty">{{ t('no_active_plan') }}</div>{% endfor %}
+
+<h3>{{ t('attendance') }}</h3>
+<div class="card list">
+  <div><span class="grow">{{ t('stat_visits') }}</span><b>{{ d.stats.visits }}</b></div>
+  {% if d.stats.favourite %}<div><span class="grow">{{ t('stat_favourite') }}</span><b>{{ d.stats.favourite }}</b></div>{% endif %}
+  {% if d.stats.last_visit %}<div><span class="grow">{{ t('stat_last_visit') }}</span><b>{{ d.stats.last_visit[:10] }}</b></div>{% endif %}
+  {% if d.stats.no_shows %}<div><span class="grow">{{ t('stat_no_shows') }}</span><b>{{ d.stats.no_shows }}</b></div>{% endif %}
+</div>
 
 <h3>{{ t('details') }}</h3>
 <form method="post" action="{{ url_for('member_profile') }}" class="card stack">

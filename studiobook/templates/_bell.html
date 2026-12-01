@@ -1,0 +1,6 @@
+{#- The bell in the member header. Shows a count when something is unread. -#}
+<a class="bell" href="{{ url_for('member_notices') }}"
+   title="{{ t('notices') }}" aria-label="{{ t('notices') }}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.4 5.6 2 6H4c.6-.4 2-2 2-6z"/><path d="M9.5 19a2.6 2.6 0 0 0 5 0"/></svg>
+  {% if unread %}<i class="bell-dot">{{ unread if unread < 10 else '9+' }}</i>{% endif %}
+</a>

@@ -1,5 +1,9 @@
 {% extends "admin_base.html" %}
 {% block body %}
+<div class="print-only print-head">
+  <h1>{{ studio_name }} &middot; {{ t('nav_schedule') }}</h1>
+  <p>{{ start.isoformat() }} &ndash; {{ days[-1].date.isoformat() }}</p>
+</div>
 <div class="pagehead">
   <div><h1>{{ t('nav_schedule') }}</h1><p class="muted">{{ start.isoformat() }} &ndash; {{ days[-1].date.isoformat() }}</p></div>
   <div class="row center">
@@ -13,6 +17,7 @@
       <a href="{{ url_for('admin_schedule', week=this_week.isoformat(), type=type_id, instructor=instructor) }}" class="{{ 'on' if start == this_week }}">{{ t('this_week') }}</a>
       <a href="{{ url_for('admin_schedule', week=next_week.isoformat(), type=type_id, instructor=instructor) }}">&rarr;</a>
     </div>
+    <button class="ghost no-print" type="button" data-print>{{ t('print') }}</button>
     <button data-open="dlg-class">+ {{ t('add_class') }}</button>
   </div>
 </div>

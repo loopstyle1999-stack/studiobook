@@ -1,7 +1,8 @@
 {% extends "admin_base.html" %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ t('nav_settings') }}</h1></div></div>
-<section class="card" style="max-width:600px">
+<div class="settings-grid">
+<section class="card">
   <form method="post" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="row">
@@ -15,7 +16,7 @@
     <button>{{ t('save') }}</button>
   </form>
 </section>
-<section class="card flat" style="max-width:600px">
+<section class="card flat">
   <h2>{{ t('member_page') }}</h2>
   <p class="muted">{{ t('member_page_hint') }}</p>
   <p class="code" style="margin-top:.5rem">{{ request.host_url }}login</p>
@@ -23,7 +24,7 @@
 </section>
 
 {% if multi_tenant %}
-<section class="card" style="max-width:600px">
+<section class="card">
   <h2>{{ t('admin_account') }}</h2>
   <form method="post" action="{{ url_for('admin_email_change') }}" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -40,7 +41,7 @@
   </form>
 </section>
 
-<section class="card" style="max-width:600px">
+<section class="card">
   <h2>{{ t('team') }}</h2>
   <p class="muted">{{ t('team_hint') }}</p>
   <ul class="teamlist">
@@ -66,10 +67,11 @@
   </form>
 </section>
 
-<section class="card flat" style="max-width:600px">
+<section class="card flat">
   <h2>{{ t('backup_title') }}</h2>
   <p class="muted">{{ t('backup_hint') }}</p>
   <p style="margin-top:.7rem"><a class="btn ghost" href="{{ url_for('admin_backup') }}">{{ t('download_backup') }}</a></p>
 </section>
 {% endif %}
+</div>
 {% endblock %}
