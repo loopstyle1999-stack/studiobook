@@ -181,7 +181,7 @@ def main(argv=None) -> int:
 
     already = find_running(start, args.lan)
     if already:
-        url = f"http://127.0.0.1:{already}/login"
+        url = f"http://127.0.0.1:{already}/login?role=teacher"
         print(f"  StudioBook is already running on port {already}.")
         if not args.no_window:
             open_window(url, app_mode=not args.browser)
@@ -209,7 +209,7 @@ def main(argv=None) -> int:
 
     banner(port, args.lan)
     if not args.no_window:
-        url = f"http://127.0.0.1:{port}/login"
+        url = f"http://127.0.0.1:{port}/login?role=teacher"
         threading.Timer(0.8, lambda: open_window(url, app_mode=not args.browser)).start()
     serve(server)
     print("  StudioBook stopped.")

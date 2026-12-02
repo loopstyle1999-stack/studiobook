@@ -975,6 +975,7 @@ class Studio:
         soon = (today + timedelta(days=7)).isoformat()
         return {
             "today": today,
+            "class_total": self.row("SELECT COUNT(*) AS n FROM classes")["n"],
             "today_classes": today_classes,
             "today_bookings": sum(c["booked"] for c in today_classes),
             "week_classes": len(week),

@@ -97,6 +97,7 @@ if errorlevel 1 (
 :firewall
 rem ---- 3. LAN mode: Windows must allow incoming connections, once ----------
 if /i not "%MODE%"=="lan" goto run
+if defined STUDIOBOOK_NO_FIREWALL goto run
 netsh advfirewall firewall show rule name="StudioBook LAN" >nul 2>&1
 if not errorlevel 1 goto run
 echo   Windows will now ask once for permission to accept connections from

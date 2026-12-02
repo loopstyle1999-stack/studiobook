@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：123 个，全部通过（`python -m pytest -q`，约 35 秒）
+- 测试：130 个，全部通过（`python -m pytest -q`，约 35 秒）
 
 ---
 
@@ -429,9 +429,22 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 
 **桌面快捷方式**：`make-shortcut.bat` 用 WScript.Shell 建 `.lnk`，图标是 `studiobook/static/icon.ico`（PIL 从 `icon-512.png` 生成 16/24/32/48/64/128/256 七个尺寸，提交进仓库，运行时不需要 PIL）。
 
-**新增文件**：`studiobook/desktop.py`、`studiobook/netinfo.py`、`templates/admin_share.html`、`static/icon.ico`、`allow-lan.bat`、`make-shortcut.bat`、`快速开始.md`（给老板看的中文三步上手）、`tests/test_share.py`。
+**第一次上手**（`app.py` 的 `claimable_group()` + `/login` 重定向）
 
-测试 115 → **123**（`tests/test_share.py`：地址过滤与排序、端口探活、`/healthz`、本机/LAN 两种设置页、`/admin/share` 需登录）。
+- 全新安装没有管理员，以前点「老师」会看到一个登不进去的表单。现在 `GET /login?role=teacher`
+  在 `registry.admin_count() == 0` 时直接 302 到 `/org/new`；桌面启动器打开的也是 `?role=teacher`。
+- 更隐蔽的问题：`create_app` 首次会把 `studiobook.db` 收编成 1 号机构（名字叫 "Studio"），
+  于是「创建机构」又建了第二个，第一天就有两个空工作室。现在 `claimable_group()` 在
+  「只有 1 个机构 + 没管理员 + classes/members/purchases 都为空」时**复用并改名**这个机构。
+  一旦有数据或有管理员就不再复用（第二家机构仍然是新建）。
+- 后台首页在 `class_total == 0` 时显示「三步开张」清单（方案 → 排课 → 二维码），排了第一节课自动消失。
+- `开始使用.bat` 是唯一需要双击的文件：先 `make-shortcut.bat --quiet` 建桌面图标（指向
+  `start-lan.bat`，因为默认要能连手机），再 `call start-lan.bat`。`start.bat` 里加
+  `STUDIOBOOK_NO_FIREWALL=1` 可以跳过提权（测试/CI 用）。
+
+**新增文件**：`studiobook/desktop.py`、`studiobook/netinfo.py`、`templates/admin_share.html`、`static/icon.ico`、`开始使用.bat`、`allow-lan.bat`、`make-shortcut.bat`、`快速开始.md`（给老板看的中文三步上手）、`tests/test_share.py`、`tests/test_onboarding.py`。
+
+测试 115 → **130**（`test_share.py`：地址过滤与排序、端口探活、`/healthz`、本机/LAN 两种设置页、`/admin/share` 需登录；`test_onboarding.py`：首登跳转、空机构复用、第二家机构仍新建、清单出现与消失）。
 
 ---
 

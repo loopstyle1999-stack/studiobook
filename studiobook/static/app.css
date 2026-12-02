@@ -1614,3 +1614,16 @@ button.sky-toggle[data-mode="afternoon"], button.sky-toggle[data-mode="night"] {
 .shareaddr { margin: 0; font-size: 1.15rem; word-break: break-all; text-transform: none; letter-spacing: 0; }
 .sharejoin { font-size: 1.05rem; }
 @media print { .sharepage { box-shadow: none; border: none; } }
+
+/* ---- first-run checklist: only while the studio has no classes ---- */
+.onboard { border-left: 3px solid var(--brand); }
+.steps { list-style: none; margin: .9rem 0 0; padding: 0; display: grid; gap: .9rem; }
+.steps li { display: flex; gap: .9rem; align-items: flex-start; }
+.steps li > b {
+  flex: none; width: 1.7rem; height: 1.7rem; border-radius: 999px;
+  display: grid; place-items: center; font-size: .82rem;
+  background: var(--brand); color: var(--on-brand);
+}
+.steps li > div { display: flex; flex-direction: column; gap: .4rem; align-items: flex-start; }
+.steps li span { font-size: .92rem; line-height: 1.45; }
+@media (max-width: 640px) { .steps li { gap: .6rem; } }

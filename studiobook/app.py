@@ -359,6 +359,10 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
         role = (request.values.get("role") or "student").strip()
         if role not in ("student", "teacher"):
             role = "student"
+        # A fresh install has no teacher account at all: skip the dead-end login
+        # form and ask for the studio name instead.
+        if multi and request.method == "GET" and role == "teacher" and not registry.admin_count():
+            return redirect(url_for("new_org", lang=request.args.get("lang")))
         error = None
         if request.method == "POST":
             outcome = sign_in_teacher() if role == "teacher" else sign_in_student()
@@ -376,6 +380,26 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
         )
 
     # ----------------------------------------------------------- sign up
+    def claimable_group():
+        """The empty institution a fresh install seeds, if nobody has used it yet.
+
+        Without this, the first "create an institution" leaves that empty one
+        behind, and the owner ends up looking at two studios on day one.
+        """
+        if registry is None:
+            return None
+        groups = registry.groups()
+        if len(groups) != 1:
+            return None
+        group = groups[0]
+        if registry.admins_of(group["id"]):
+            return None
+        tenant = studio_for(group["id"])
+        for table in ("classes", "members", "purchases"):
+            if tenant.row(f"SELECT COUNT(*) AS n FROM {table}")["n"]:
+                return None
+        return group
+
     @app.route("/register", methods=["GET", "POST"])
     def register():
         if not multi:
@@ -402,7 +426,11 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
             if not name:
                 error = "e_org_name"
             else:
-                group = registry.create_group(name)
+                group = claimable_group()
+                if group is not None:
+                    registry.rename_group(group["id"], name)
+                else:
+                    group = registry.create_group(name)
                 created, why = registry.create_admin(group["id"], email, password)
                 if created:
                     tenant = studio_for(group["id"])

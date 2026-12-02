@@ -8,10 +8,15 @@ QR code, and the rounded type, three skies and water-tank plan cards from 0.7.
 
 ## What's new in 0.8
 
-- **It behaves like a program.** Double-clicking `start.bat` starts the server *and*
-  opens it in its own window (Edge/Chrome app mode: no tabs, no address bar). A second
-  double-click re-opens the running copy instead of starting another server, and a busy
-  port rolls over to the next free one automatically.
+- **It behaves like a program.** Double-clicking **`开始使用.bat`** installs, creates the
+  desktop icon, and opens StudioBook in its own window (Edge/Chrome app mode: no tabs, no
+  address bar). A second double-click re-opens the running copy instead of starting
+  another server, and a busy port rolls over to the next free one automatically.
+- **First run is a straight line.** With no teacher account yet, the sign-in page skips
+  its own form and asks for the studio name, e-mail and password. That form claims the
+  empty institution the app seeds on install, so day one has one studio, not two. The
+  brand-new dashboard then shows a three-step checklist — class types, schedule, QR code
+  — that disappears once the first class exists.
 - **`make-shortcut.bat`** puts a StudioBook icon on the desktop, so it starts like any
   other app.
 - **Sharing on one Wi-Fi is a real feature, not a printed URL.** `start-lan.bat` asks
@@ -54,9 +59,18 @@ backup of their own institution.
 
 ## Quick start
 
-**Windows** — double-click **`start.bat`**. It creates a private environment, installs
-what it needs (first run only, needs internet), then opens StudioBook in its own window.
-Want a desktop icon? Run **`make-shortcut.bat`** once.
+**Windows** — double-click **`开始使用.bat`**. That is the whole install: it creates a
+private environment, installs what it needs (first run only, needs internet), puts a
+StudioBook icon on the desktop, lets Windows through the firewall once, and opens the
+app in its own window. From then on, the desktop icon is enough.
+
+| File | What it does |
+|---|---|
+| `开始使用.bat` | everything, LAN included — the one to double-click |
+| `start.bat` | this computer only |
+| `start-lan.bat` | share on the local network (what the desktop icon runs) |
+| `allow-lan.bat` | re-add the firewall rule if you said No to Windows |
+| `make-shortcut.bat` | (re)create the desktop icon |
 
 **macOS / Linux**
 
@@ -84,7 +98,8 @@ One computer runs StudioBook; everyone else — phones, the front desk tablet, t
 teacher's laptop — uses it in a browser. No accounts to create anywhere else, no
 internet needed.
 
-1. On the computer that will keep the data, double-click **`start-lan.bat`**.
+1. On the computer that will keep the data, double-click **`开始使用.bat`** (or
+   `start-lan.bat` once the environment exists).
    Windows asks once for firewall permission — say **Yes**; the rule is remembered.
 2. The window prints the address, e.g. `http://192.168.1.5:5000/login`.
 3. In StudioBook, open **Settings → LAN sharing**. It shows that address as a **QR
@@ -150,9 +165,9 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-123 tests: core booking rules, credits and waitlists, web flows, multi-institution
+130 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
-and the launcher/QR sharing helpers.
+the launcher/QR sharing helpers, and the first-run flow.
 
 ## Not included
 

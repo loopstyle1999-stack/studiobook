@@ -5,6 +5,16 @@
   <div><h1>{{ t('nav_dashboard') }}</h1><p class="muted">{{ t('today') }} &middot; {{ day_label(d.today) }}</p></div>
   <div class="row"><a class="btn" href="{{ url_for('admin_schedule') }}">{{ t('add_class') }}</a><a class="btn ghost" href="{{ url_for('admin_members') }}">{{ t('add_member') }}</a></div>
 </div>
+{% if d.class_total == 0 %}
+<section class="card onboard">
+  <h2>{{ t('onboard_title') }}</h2>
+  <ol class="steps">
+    <li><b>1</b><div><span>{{ t('onboard_step1') }}</span><a class="btn ghost sm" href="{{ url_for('admin_catalog') }}">{{ t('nav_catalog') }}</a></div></li>
+    <li><b>2</b><div><span>{{ t('onboard_step2') }}</span><a class="btn ghost sm" href="{{ url_for('admin_schedule') }}">{{ t('nav_schedule') }}</a></div></li>
+    <li><b>3</b><div><span>{{ t('onboard_step3') }}</span><a class="btn ghost sm" href="{{ url_for('admin_share') }}">{{ t('share_title') }}</a></div></li>
+  </ol>
+</section>
+{% endif %}
 {% if multi_tenant %}
 <div class="codecard">
   <div class="codecard-h"><span>{{ t('group_code') }}</span><b>{{ join_code }}</b></div>
