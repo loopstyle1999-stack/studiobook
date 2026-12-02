@@ -255,6 +255,35 @@ class Studio:
     # The bell only works while someone is looking. A studio wants the reminder
     # on the phone, so the same notices can also leave by mail or by webhook
     # (WeCom / DingTalk / Feishu bots and most SMS gateways accept one).
+    def webhook_config(self):
+        """Where reminders leave by webhook. Settings first, environment as the fallback."""
+        url = (self.setting("notify_webhook", "") or os.environ.get("STUDIOBOOK_WEBHOOK_URL", "")).strip()
+        kind = (self.setting("notify_kind", "") or os.environ.get("STUDIOBOOK_WEBHOOK_KIND", "json")).strip()
+        return url, (kind or "json").lower()
+
+    def save_webhook(self, url, kind="json"):
+        url = (url or "").strip()[:400]
+        if url and not (url.startswith("http://") or url.startswith("https://")):
+            return err("a webhook must start with http:// or https://", 400, "e_webhook_url")
+        kind = (kind or "json").strip().lower()
+        if kind not in ("json", "wecom"):
+            kind = "json"
+        with self.lock:
+            for key, value in (("notify_webhook", url), ("notify_kind", kind)):
+                self.db.execute(
+                    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (key, value))
+            self.db.commit()
+        return {"notify_webhook": url, "notify_kind": kind}, 200
+
+    def send_test_webhook(self, text="StudioBook test"):
+        """One message, so the owner can see it land in the group before trusting it."""
+        url, kind = self.webhook_config()
+        if not url:
+            return False
+        return self._post_webhook(url, kind, {"kind": "test", "member_name": "", "member_email": "",
+                                              "member_phone": ""}, text)
+
     def _notice_text(self, notice, lang):
         from .i18n import translate
 
@@ -281,11 +310,11 @@ class Studio:
             body = studio
         return subject, body
 
-    def _post_webhook(self, url, notice, text):
-        """POST one notice. ``STUDIOBOOK_WEBHOOK_KIND=wecom`` speaks the group-bot shape."""
+    def _post_webhook(self, url, kind, notice, text):
+        """POST one notice. ``kind="wecom"`` speaks the WeCom group-bot shape."""
         import urllib.request
 
-        if os.environ.get("STUDIOBOOK_WEBHOOK_KIND", "json").strip().lower() == "wecom":
+        if kind == "wecom":
             payload = {"msgtype": "text", "text": {"content": text}}
         else:
             payload = {"app": "studiobook", "event": "notice", "kind": notice["kind"],
@@ -312,7 +341,7 @@ class Studio:
         if not rows:
             return {"sent": 0, "failed": 0}
         smtp = bool(os.environ.get("STUDIOBOOK_SMTP_HOST"))
-        hook = (os.environ.get("STUDIOBOOK_WEBHOOK_URL") or "").strip()
+        hook, hook_kind = self.webhook_config()
         if not smtp and not hook:
             return {"sent": 0, "failed": 0, "configured": False}
         lang = os.environ.get("STUDIOBOOK_OUTBOX_LANG", "zh-Hans")
@@ -323,7 +352,7 @@ class Studio:
             if smtp and row["member_email"]:
                 ok = mail(row["member_email"], subject, text) or ok
             if hook:
-                ok = self._post_webhook(hook, row, text) or ok
+                ok = self._post_webhook(hook, hook_kind, row, text) or ok
             if ok:
                 with self.lock:
                     self.db.execute("UPDATE notices SET sent_at = ? WHERE id = ?", (self._stamp(), row["id"]))

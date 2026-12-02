@@ -327,6 +327,25 @@ def register(app, studio, password_ok, admin_enabled):
                      "rejected_ok")
         return redirect(url_for("admin_payments"))
 
+    @app.post("/admin/notify")
+    @admin_page
+    def admin_notify_save():
+        flash_result(studio.save_webhook(request.form.get("webhook", ""), request.form.get("kind", "json")),
+                     "notify_saved")
+        return redirect(url_for("admin_settings"))
+
+    @app.post("/admin/notify/test")
+    @admin_page
+    def admin_notify_test():
+        url, _kind = studio.webhook_config()
+        lang = current_lang()
+        if not url:
+            flash(translate(lang, "e_webhook_url"), "error")
+            return redirect(url_for("admin_settings"))
+        ok = studio.send_test_webhook(translate(lang, "notify_test_text", studio=studio.studio_name()))
+        flash(translate(lang, "notify_test_ok" if ok else "notify_test_fail"), "ok" if ok else "error")
+        return redirect(url_for("admin_settings"))
+
     @app.post("/admin/pay-qr")
     @admin_page
     def admin_pay_qr():
@@ -537,4 +556,5 @@ def register(app, studio, password_ok, admin_enabled):
         return render_template("admin_settings.html", cutoff=studio.cutoff_hours(), window_days=studio.window_days(),
                                name=studio.setting("studio_name", ""),
                                address=studio.setting("studio_address", ""),
-                               pay_qr=studio.pay_qr(), page="settings")
+                               pay_qr=studio.pay_qr(), webhook=studio.webhook_config(),
+                               page="settings")

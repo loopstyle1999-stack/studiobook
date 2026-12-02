@@ -59,6 +59,25 @@
   </form>
 </section>
 
+<section class="card">
+  <h2>{{ t('notify_title') }}</h2>
+  <p class="muted">{{ t('notify_hint') }}</p>
+  <form method="post" action="{{ url_for('admin_notify_save') }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>{{ t('notify_webhook') }}<input name="webhook" value="{{ webhook[0] }}" maxlength="400" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."></label>
+    <label style="width:16rem">{{ t('notify_kind') }}
+      <select name="kind">
+        <option value="json" {{ 'selected' if webhook[1] == 'json' }}>{{ t('notify_kind_json') }}</option>
+        <option value="wecom" {{ 'selected' if webhook[1] == 'wecom' }}>{{ t('notify_kind_wecom') }}</option>
+      </select>
+    </label>
+    <div class="row center">
+      <button>{{ t('save') }}</button>
+      <button class="ghost" formaction="{{ url_for('admin_notify_test') }}" formnovalidate>{{ t('notify_test') }}</button>
+    </div>
+  </form>
+</section>
+
 {% if multi_tenant %}
 <section class="card">
   <h2>{{ t('admin_account') }}</h2>

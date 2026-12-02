@@ -14,8 +14,9 @@ keeps up, and money that can change hands without a merchant account.
   no API keys, no reconciliation.
 - **Reminders leave the app.** The bell only rings while someone is looking, so the same
   notices can now go out by **e-mail** or by **webhook** (WeCom / DingTalk / Feishu group
-  bots, or most SMS gateways): class tomorrow, pack expiring, waitlist promotion. One
-  POST per notice, never twice.
+  bots, or most SMS gateways): class tomorrow, pack expiring, waitlist promotion. Paste
+  the URL in **Settings → Reminders**, press *Send a test*, done — no server restart.
+  One POST per notice, never twice.
 - Both are off until configured, and the app behaves exactly as before without them.
 
 ## What's new in 0.9
@@ -170,7 +171,7 @@ database, its own class code and its own students, and nothing is shared between
 | `STUDIOBOOK_BRAND` | `跃动` | Name shown on the sign-in page before anyone logs in |
 | `STUDIOBOOK_NO_BROWSER` | — | Set to `1` to stop the start scripts opening a browser |
 | `STUDIOBOOK_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | — | Send notices by e-mail; skipped when unset |
-| `STUDIOBOOK_WEBHOOK_URL` | — | POST each notice as JSON to this URL (bots, SMS gateways) |
+| `STUDIOBOOK_WEBHOOK_URL` | — | POST each notice as JSON here; the Settings page field wins over this |
 | `STUDIOBOOK_WEBHOOK_KIND` | `json` | `wecom` sends the WeCom group-bot shape instead |
 | `STUDIOBOOK_OUTBOX_LANG` | `zh-Hans` | Language of outgoing reminders |
 | `STUDIOBOOK_SWEEP_SECONDS` | `1800` | How often the notice sweep runs |
@@ -195,7 +196,7 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-168 tests: core booking rules, credits and waitlists, web flows, multi-institution
+172 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
 calendar files, translation completeness, the payment QR flow and webhook delivery.

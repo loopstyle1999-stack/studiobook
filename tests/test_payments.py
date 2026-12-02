@@ -150,8 +150,8 @@ class StudentBuyFlowTests(unittest.TestCase):
         self.assertEqual(len(self.tenant.payments("pending")), 1)
 
 
-class OutboxTests(Base):
-    """The reminder leaves the app by webhook, once."""
+class WebhookHarness(Base):
+    """A local HTTP server that records whatever the app posts."""
 
     def setUp(self):
         super().setUp()
@@ -178,6 +178,9 @@ class OutboxTests(Base):
         self.studio.add_credits(self.mid, 2, "test")
         cid = self.klass(hours=3)
         self.assertEqual(self.studio.book(self.mid, cid)[1], 201)
+
+class OutboxTests(WebhookHarness):
+    """The reminder leaves the app by webhook, once."""
 
     def test_a_class_reminder_is_posted_once(self):
         self.book_soon()
@@ -215,6 +218,32 @@ class OutboxTests(Base):
             result = self.studio.sweep_all()["delivered"]
         self.assertEqual(result["sent"], 0)
         self.assertEqual(result["failed"], 1)
+
+
+class WebhookSettingTests(WebhookHarness):
+    def test_a_saved_url_is_used_without_any_environment(self):
+        self.book_soon()
+        self.studio.save_webhook(self.url, "json")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("STUDIOBOOK_WEBHOOK_URL", None)
+            result = self.studio.sweep_all()["delivered"]
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(len(self.received), 1)
+
+    def test_a_url_without_a_scheme_is_refused(self):
+        payload, status = self.studio.save_webhook("qyapi.weixin.qq.com/hook")
+        self.assertEqual(status, 400)
+        self.assertEqual(payload["code"], "e_webhook_url")
+        self.assertEqual(self.studio.webhook_config()[0], "")
+
+    def test_the_test_button_sends_one_message(self):
+        self.studio.save_webhook(self.url, "wecom")
+        self.assertTrue(self.studio.send_test_webhook("hello"))
+        self.assertEqual(self.received[0]["msgtype"], "text")
+        self.assertIn("hello", self.received[0]["text"]["content"])
+
+    def test_sending_a_test_without_a_url_is_false(self):
+        self.assertFalse(self.studio.send_test_webhook("hello"))
 
 
 if __name__ == "__main__":

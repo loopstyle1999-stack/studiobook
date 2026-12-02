@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：168 个，全部通过（`python -m pytest -q`，约 55 秒）
+- 测试：172 个，全部通过（`python -m pytest -q`，约 56 秒）
 
 ---
 
@@ -512,6 +512,8 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 
 - 站内铃铛只有人打开才看得到；`deliver_outbox()` 把没发过的通知补发出去：
   `STUDIOBOOK_SMTP_HOST` 发邮件、`STUDIOBOOK_WEBHOOK_URL` 发 POST。
+- **webhook 优先读设置**（`settings.notify_webhook` / `notify_kind`，设置页里填，带「发送测试」），
+  环境变量只是兜底——老板不会去改环境变量。`save_webhook()` 校验必须 http(s) 开头。
 - `STUDIOBOOK_WEBHOOK_KIND=wecom` 时改发企业微信群机器人的 `{"msgtype":"text",...}` 结构，
   这样企业微信/钉钉/飞书/短信网关都能接，不用装任何 SDK。
 - **没配置任何通道时直接返回，不标记 sent**：先攒着，等配好再发（最多回溯 3 天）。
