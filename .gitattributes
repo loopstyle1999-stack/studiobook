@@ -1,0 +1,10 @@
+# Keep the shell script runnable on macOS and Linux: with core.autocrlf=true a
+# CRLF checkout would make it fail with "bad interpreter". Batch files are the
+# opposite — cmd.exe is happiest with CRLF.
+*.sh   text eol=lf
+*.bat  text eol=crlf
+
+# Fonts and images must never be line-ending converted.
+*.woff2 binary
+*.png   binary
+*.jpg   binary

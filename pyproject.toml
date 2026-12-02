@@ -18,4 +18,6 @@ build-backend = "setuptools.build_meta"
 include = ["studiobook*"]
 
 [tool.setuptools.package-data]
-studiobook = ["templates/*.html", "static/*"]
+# static/* is not recursive: without the second pattern the fonts (static/fonts/)
+# are left out of a built wheel and the page falls back to the system font
+studiobook = ["templates/*.html", "static/*", "static/*/*"]

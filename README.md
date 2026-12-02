@@ -43,30 +43,76 @@ backup of their own institution.
 **Languages:** English, Traditional Chinese, Simplified Chinese. Add `?lang=en`,
 `?lang=zh-Hant` or `?lang=zh-Hans` to any URL, or let the browser decide.
 
+## Screenshots
+
+| Sign in | Teacher dashboard |
+|---|---|
+| ![Sign in](docs/screenshots/login.jpg) | ![Teacher dashboard](docs/screenshots/admin.jpg) |
+| One page, student and teacher | Today, the class code, credits running low |
+
+| Student schedule | On a phone |
+|---|---|
+| ![Student schedule](docs/screenshots/schedule.jpg) | ![Phone](docs/screenshots/phone.jpg) |
+| Book and cancel without leaving the page | Installs to the home screen |
+
 ## Quick start
 
-Windows: double-click `start.bat` (this computer only) or `start-lan.bat`
-(everyone on the same Wi-Fi; it prints the address to share).
+**Windows** — double-click **`start.bat`**. It creates a private environment, installs
+what it needs (first run only, needs internet), starts the server and opens the browser.
+For other devices on the same Wi-Fi, use **`start-lan.bat`** instead; it prints the
+address to share.
 
-Any platform:
+**macOS / Linux**
 
 ```bash
-pip install -e .
-python -m studiobook.app
+git clone https://github.com/loopstyle1999-stack/studiobook.git
+cd studiobook
+./start.sh          # ./start.sh lan to share on the local network
 ```
 
-Environment variables: `STUDIOBOOK_DB` (database path), `PORT`, `STUDIOBOOK_HOST`
-(use `0.0.0.0` to accept connections from other machines).
+**Any platform, by hand**
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e .        # Windows: .venv\Scripts\pip install -e .
+.venv/bin/python -m studiobook.app
+```
+
+Python 3.10 or newer. Nothing else is required — no database server, no Node, no
+internet connection once installed. Data lives in `studiobook.db` next to the app.
 
 ## First run
 
-1. An existing single-studio `studiobook.db` is adopted as the first institution.
-2. An admin account is created: **`admin@local`**, with the password stored in
-   `admin-password.txt` next to the database. Change it under Settings → Admin account.
-3. The dashboard shows the institution's **class code**. Share it with students.
+1. Open **http://127.0.0.1:5000**.
+2. Teacher tab → **"New here? Create an institution"**. A fresh install has no admin
+   account yet, so this is the way in: pick the studio name, an e-mail and a password.
+   (If you would rather have a fixed `admin@local` account, put a password in
+   `admin-password.txt` next to the database before the first start.)
+3. The dashboard shows the institution's **6-character class code**. Share it with
+   students; they sign up, type the code, and land on the schedule.
 
-New institutions can be created from the sign-in page (Teacher tab → *Create an
-institution*); they start empty and get their own code.
+The install starts empty — that is the point. To look around with realistic data
+instead, run `python seed.py` **on a fresh install, before the first start**: it replaces
+the database with a demo studio (two weeks of history, three weeks of classes). Running
+it later wipes the institution that already lives in that file.
+
+Other institutions can be added later from the same sign-in page; each one gets its own
+database, its own class code and its own students, and nothing is shared between them.
+
+## Configuration
+
+| Variable | Default | What it does |
+|---|---|---|
+| `STUDIOBOOK_DB` | `studiobook.db` | Database path; everything else lives next to it |
+| `PORT` | `5000` | Port to listen on |
+| `STUDIOBOOK_HOST` | `127.0.0.1` | `0.0.0.0` to accept other machines (the `lan` scripts do this) |
+| `STUDIOBOOK_ADMIN_PASSWORD` | — | Creates `admin@local` with this password on first start |
+| `STUDIOBOOK_SECRET` | generated | Session signing key; generated once and kept in `.secret-key` |
+| `STUDIOBOOK_BRAND` | `跃动` | Name shown on the sign-in page before anyone logs in |
+| `STUDIOBOOK_NO_BROWSER` | — | Set to `1` to stop the start scripts opening a browser |
+| `STUDIOBOOK_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | — | Send the "a seat opened up" mail; skipped when unset |
+| `STUDIOBOOK_SWEEP_SECONDS` | `1800` | How often the notice sweep runs |
+| `STUDIOBOOK_NO_SWEEP` | — | Set to `1` to turn the notice sweep off |
 
 ## How the data is organised
 

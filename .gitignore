@@ -3,6 +3,7 @@ __pycache__/
 *.db
 .venv/
 dist/
+build/
 *.egg-info/
 
 # local data and secrets - never commit these

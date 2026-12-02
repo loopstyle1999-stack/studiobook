@@ -392,6 +392,18 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 
 测试 111 → **115**（新增撤销的 4 个用例）。
 
+**给陌生人用的一轮（2026-12-02）**：把仓库 clone 到空目录实测了一遍，修掉四处会绊人的地方。
+
+- `start.bat` 原来硬编码 `.venv\Scripts\python.exe` 和 `TMPDIR=D:\workbuddy\...`，别人克隆下来双击直接报错。
+  现在会自动挑一个 **≥3.10** 的 Python、建 `.venv`、装依赖再启动。注意 `py -3` 在开发机上指向 3.9，
+  不能直接信，必须先验版本；`start-lan.bat` 退化成一行 `call start.bat lan`，局域网地址改用系统自带脚本取，
+  不再依赖 `ipconfig` 的中文输出。
+- 新增 `start.sh`（macOS/Linux，`./start.sh` 或 `./start.sh lan`）和 `requirements.txt`。
+- README 的「First run」原来写「会创建 admin@local 并把密码写进 admin-password.txt」——**只在该文件已存在时才成立**。
+  全新克隆是没有管理员的，正确入口是登录页的「New here? Create an institution」。已改正，并补了截图和配置项表。
+- `pyproject.toml` 的 `package-data` 只有 `static/*`，**不递归**，`pip install .` 会漏掉 `static/fonts/`，
+  字体 404。补了 `static/*/*`，并用 `pip wheel` 验证过 wheel 里确实有 3 个字体文件。
+
 ---
 
 ## 12b. 2026-12-01 加的功能（都带测试，见 `tests/test_features.py`）
