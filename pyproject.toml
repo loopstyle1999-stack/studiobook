@@ -3,7 +3,7 @@ name = "studiobook"
 version = "0.8.0"
 description = "Self-hosted booking and membership management for small studios (yoga, pilates, dance, training)."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = ["Flask>=3.0", "segno>=1.5"]
 
