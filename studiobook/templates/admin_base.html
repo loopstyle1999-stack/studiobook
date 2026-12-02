@@ -24,6 +24,7 @@
       <a href="{{ url_for('admin_schedule') }}" class="{{ 'on' if page == 'schedule' }}">{{ icon('calendar') }}<span>{{ t('nav_schedule') }}</span></a>
       <a href="{{ url_for('admin_members') }}" class="{{ 'on' if page == 'members' }}">{{ icon('users') }}<span>{{ t('nav_members') }}</span></a>
       <a href="{{ url_for('admin_reports') }}" class="{{ 'on' if page == 'reports' }}">{{ icon('chart') }}<span>{{ t('nav_reports') }}</span></a>
+      <a href="{{ url_for('admin_payments') }}" class="{{ 'on' if page == 'payments' }}">{{ icon('ticket') }}<span>{{ t('payments') }}</span></a>
       <div class="group">{{ t('nav_setup') }}</div>
       <a href="{{ url_for('admin_catalog') }}" class="{{ 'on' if page == 'catalog' }}">{{ icon('tag') }}<span>{{ t('nav_catalog') }}</span></a>
       <a href="{{ url_for('admin_audit') }}" class="{{ 'on' if page == 'audit' }}">{{ icon('log') }}<span>{{ t('nav_audit') }}</span></a>

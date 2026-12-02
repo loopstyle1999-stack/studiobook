@@ -1,0 +1,54 @@
+{% extends "admin_base.html" %}
+{% from "_icons.html" import avatar %}
+{% block body %}
+<div class="pagehead">
+  <div><h1>{{ t('payments') }}</h1><p class="muted">{{ t('payments_hint') }}</p></div>
+  <div class="row center">
+    <a class="btn ghost sm" href="{{ url_for('admin_settings') }}">{{ t('pay_qr') }}</a>
+  </div>
+</div>
+
+{% if not qr %}
+<div class="card flat" style="margin-bottom:1rem">
+  <p class="muted">{{ t('no_qr_yet') }} <a href="{{ url_for('admin_settings') }}">{{ t('pay_qr') }} &rarr;</a></p>
+</div>
+{% endif %}
+
+<h3>{{ t('pending') }}{% if pending %} &middot; {{ pending|length }}{% endif %}</h3>
+{% if pending %}
+<div class="card list paylist">
+  {% for r in pending %}
+  <div class="payrow">
+    <span class="grow">
+      <b>{{ r.member_name }}</b>
+      <span class="muted" style="display:block">{{ r.plan_name }} &middot; {{ money(r.amount) }} &middot; {{ r.created_at[:16] }}{% if r.note %} &middot; {{ r.note }}{% endif %}</span>
+    </span>
+    <form method="post" action="{{ url_for('admin_payment_confirm', request_id=r.id) }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="sm">{{ t('confirm') }}</button>
+    </form>
+    <form method="post" action="{{ url_for('admin_payment_reject', request_id=r.id) }}" class="inline"
+          data-confirm="{{ t('confirm_reject_payment') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="ghost sm">{{ t('reject') }}</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">{{ t('nothing_here') }}</div>
+{% endif %}
+
+{% if history %}
+<h3>{{ t('history') }}</h3>
+<div class="card list">
+  {% for r in history %}
+  <div>
+    <span class="grow">{{ r.created_at[:10] }} &nbsp;{{ r.member_name }} &nbsp;<span class="muted">{{ r.plan_name }}</span></span>
+    <span class="muted">{{ money(r.amount) }}</span>
+    <span class="pill {{ 'ok' if r.status == 'confirmed' else ('bad' if r.status == 'rejected' else 'warn') }}">{{ t(r.status) }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

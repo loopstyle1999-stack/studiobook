@@ -1,0 +1,40 @@
+{% extends "base_public.html" %}
+{% block body %}
+<div class="pagehead">
+  <div><h1>{{ t('buy_credits') }}</h1><p class="muted">{{ plan.name }}</p></div>
+  <a class="btn ghost sm" href="{{ url_for('member_account') }}">{{ t('back') }}</a>
+</div>
+
+<div class="card buycard">
+  <div class="buy-sum">
+    <div>
+      <b class="buy-name">{{ plan.name }}</b>
+      <p class="muted">{{ t('kind_' + plan.kind) }}{% if plan.kind == 'pack' %} &middot; {{ t('credits_n', n=plan.credits) }}{% endif %}{% if plan.valid_days %} &middot; {{ t('valid_days_n', n=plan.valid_days) }}{% endif %}</p>
+    </div>
+    <div class="buy-price">{{ money(plan.price) }}</div>
+  </div>
+
+  {% if qr %}
+  <div class="buy-qr">
+    <img src="{{ url_for('pay_qr_image') }}?v={{ qr }}" alt="{{ t('pay_qr') }}">
+    <p class="muted">{{ t('scan_to_pay') }}</p>
+  </div>
+  {% endif %}
+
+  <p class="muted buy-hint">{% if qr %}{{ t('pay_hint') }}{% else %}{{ t('no_qr_yet') }}{% endif %}</p>
+
+  {% if payments %}
+  <p class="pill warn">{{ t('pay_waiting_admin', n=payments|length) }}</p>
+  {% else %}
+  <form method="post" action="{{ url_for('member_pay_request') }}" class="stack" style="margin-top:.6rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="plan_id" value="{{ plan.id }}">
+    <label>{{ t('note_optional') }}<input name="note" maxlength="120" placeholder="{{ t('pay_note_placeholder') }}"></label>
+    <button>{{ t('i_paid') }}</button>
+  </form>
+  {% endif %}
+
+  {% if address %}<p class="muted" style="margin-top:.8rem">{{ address }}</p>{% endif %}
+</div>
+{% endblock %}
+{% block tabbar %}{% include "_tabbar.html" %}{% endblock %}

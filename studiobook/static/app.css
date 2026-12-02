@@ -1679,3 +1679,16 @@ button.sky-toggle[data-mode="afternoon"], button.sky-toggle[data-mode="night"] {
 
 /* a form that is already posting should look like it */
 form.is-busy button { opacity: .55; }
+
+/* ---- buying a pack with the studio's own payment code ---- */
+.buycard { max-width: 34rem; margin: 0 auto; }
+.buy-sum { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.buy-name { font-family: var(--font-display); font-size: 1.15rem; }
+.buy-price { font-family: var(--font-display); font-size: 1.6rem; color: var(--brand); }
+.buy-qr { display: grid; justify-items: center; gap: .3rem; margin: 1rem 0 .6rem; }
+.buy-qr img {
+  width: 220px; height: 220px; object-fit: contain; background: #fff;
+  padding: .5rem; border-radius: 12px; box-shadow: 0 1px 2px rgba(20, 20, 20, .14);
+}
+.buy-hint { font-size: .85rem; }
+.payrow { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }

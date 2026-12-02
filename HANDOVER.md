@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：151 个，全部通过（`python -m pytest -q`，约 45 秒）
+- 测试：168 个，全部通过（`python -m pytest -q`，约 55 秒）
 
 ---
 
@@ -51,6 +51,9 @@ Windows 上最省事：
 | `STUDIOBOOK_ADMIN_PASSWORD` | 覆盖管理员密码 | 读 `admin-password.txt` |
 | `STUDIOBOOK_SECRET` | Flask session 密钥 | 读 `.secret-key` |
 | `STUDIOBOOK_BRAND` | 未登录时显示的品牌名 | `跃动` |
+| `STUDIOBOOK_WEBHOOK_URL` | 通知外发地址（群机器人/短信网关） | 空 = 不发 |
+| `STUDIOBOOK_WEBHOOK_KIND` | `json` 或 `wecom`（企业微信群机器人结构） | `json` |
+| `STUDIOBOOK_OUTBOX_LANG` | 外发提醒的语言 | `zh-Hans` |
 
 登录账号（本地演示库）：
 
@@ -484,6 +487,40 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
   **坑**：防重复必须在 `data-async` 的 submit handler **之前**注册，否则第二次点击已经发出请求；
   也**不能**在提交时 `disabled` 按钮——按钮的 `name/value`（`do=book`）会从 payload 里消失。
 - i18n 新增 28 个键，并加了「占位符三语一致」和「没有空值」两个测试（`tests/test_improvements.py`）。
+
+---
+
+## 12f. 2026-12-03 早：收款码与提醒外发（v0.10.0）
+
+真实工作室不接商户 API：他们用**自己的微信/支付宝收款码**。所以这里不做支付，只做
+「出示收款码 → 学员说已付 → 前台确认 → 课时到账」。测试 151 → **168**。
+
+**收款（`payment_requests` 表）**
+
+- `request_payment(member_id, plan_id)`：同一会员同一套餐**只能有一笔 pending**（`e_pay_pending`），
+  防止手抖连点；金额取 `plans.price`。
+- `confirm_payment(id, actor)` 内部直接调 `sell_plan(..., method='transfer', note='online #id')`，
+  所以课时、有效期、变更记录、撤销全部沿用原有逻辑，没有第二套记账。
+- `reject_payment(id, actor, reason)` 把 reason 写进 `note`，后台历史里能看见为什么拒。
+- 收款码上传：`POST /admin/pay-qr`（multipart），**只信 magic bytes 不信 Content-Type**
+  （PNG/JPEG/WEBP），上限 512KB，存成 `pay-qr.<ext>` 放在数据库同目录，用 `/pay-qr` 提供。
+  **公开路由是故意的**：学员扫码时图片请求要能拿到；文件名由服务端生成，不接受用户输入路径。
+- 学员入口在「我的」页的「购买课时」区块 → `/me/buy/<plan_id>` → 「我已付款」。
+  没上传收款码时页面直说「到前台付款」，按钮照样可用（前台代收也走同一张表？不，前台代收直接售卡）。
+
+**提醒外发（`notices.sent_at`）**
+
+- 站内铃铛只有人打开才看得到；`deliver_outbox()` 把没发过的通知补发出去：
+  `STUDIOBOOK_SMTP_HOST` 发邮件、`STUDIOBOOK_WEBHOOK_URL` 发 POST。
+- `STUDIOBOOK_WEBHOOK_KIND=wecom` 时改发企业微信群机器人的 `{"msgtype":"text",...}` 结构，
+  这样企业微信/钉钉/飞书/短信网关都能接，不用装任何 SDK。
+- **没配置任何通道时直接返回，不标记 sent**：先攒着，等配好再发（最多回溯 3 天）。
+- 每次 `sweep_all()` 末尾调用，单次最多 20 条、超时 4 秒，失败不抛异常——扫库线程不能被一个坏 webhook 拖死。
+- 文案走 i18n（`mail_*` 键），语言用 `STUDIOBOOK_OUTBOX_LANG`（默认 zh-Hans），
+  因为通知是后台发的，没有请求上下文可以猜语言。
+
+**踩的坑**：`portal.py` 里插入新路由时把 `@app.get(...)` 和 `@member_page` 挤到同一行，
+启动时 `TypeError: unsupported operand type(s) for @`，112 个测试全红。改装饰器时看 diff。
 
 ---
 

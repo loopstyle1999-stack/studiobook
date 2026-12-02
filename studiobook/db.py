@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS instructors (
     name TEXT NOT NULL UNIQUE,
     active INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS payment_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    plan_id INTEGER NOT NULL REFERENCES plans(id),
+    amount INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT '',
+    handled_at TEXT NOT NULL DEFAULT '',
+    handled_by TEXT NOT NULL DEFAULT ''
+);
 """
 
 # Indexes are created after NEW_COLUMNS has run: a few of them cover columns that
@@ -119,6 +130,7 @@ CREATE INDEX IF NOT EXISTS idx_classes_starts ON classes (starts_at);
 CREATE INDEX IF NOT EXISTS idx_classes_series ON classes (series_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_member ON purchases (member_id);
 CREATE INDEX IF NOT EXISTS idx_notices_member ON notices (member_id, read_at);
+CREATE INDEX IF NOT EXISTS idx_payment_status ON payment_requests (status, created_at);
 """
 
 # Columns added after v0.2. Databases created by older versions are upgraded in place.
@@ -139,6 +151,9 @@ NEW_COLUMNS = {
         "instructor": "TEXT NOT NULL DEFAULT ''",
         "series_id": "INTEGER",
         "type_id": "INTEGER",
+    },
+    "notices": {
+        "sent_at": "TEXT NOT NULL DEFAULT ''",
     },
     "bookings": {
         "status": "TEXT NOT NULL DEFAULT 'booked'",

@@ -3,8 +3,20 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.9 — a double-click desktop start, one-Wi-Fi sharing with a scannable
-QR code, and a front desk that no longer has to guess.
+**Status:** v0.10 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+keeps up, and money that can change hands without a merchant account.
+
+## What's new in 0.10
+
+- **Sell packs without a payment gateway.** Upload the WeChat/Alipay code the studio
+  already uses; students tap a plan, scan, and press "I have paid". The request lands in
+  **Payments**, one confirm adds the credits and records the sale — no merchant account,
+  no API keys, no reconciliation.
+- **Reminders leave the app.** The bell only rings while someone is looking, so the same
+  notices can now go out by **e-mail** or by **webhook** (WeCom / DingTalk / Feishu group
+  bots, or most SMS gateways): class tomorrow, pack expiring, waitlist promotion. One
+  POST per notice, never twice.
+- Both are off until configured, and the app behaves exactly as before without them.
 
 ## What's new in 0.9
 
@@ -52,6 +64,10 @@ student who is locked out.
 classes, check-in, a timeline week view, members, plans and sales, reports with CSV
 export, class types and instructors, the class code to share, and a one-click database
 backup of their own institution.
+
+**Money** is recorded, not processed: sell a pack at the desk, or let the student pay
+with the studio's own WeChat/Alipay code and confirm the transfer in one tap. Credits,
+expiry dates and the change log follow automatically.
 
 **Languages:** English, Traditional Chinese, Simplified Chinese. Add `?lang=en`,
 `?lang=zh-Hant` or `?lang=zh-Hans` to any URL, or let the browser decide.
@@ -153,7 +169,10 @@ database, its own class code and its own students, and nothing is shared between
 | `STUDIOBOOK_SECRET` | generated | Session signing key; generated once and kept in `.secret-key` |
 | `STUDIOBOOK_BRAND` | `跃动` | Name shown on the sign-in page before anyone logs in |
 | `STUDIOBOOK_NO_BROWSER` | — | Set to `1` to stop the start scripts opening a browser |
-| `STUDIOBOOK_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | — | Send the "a seat opened up" mail; skipped when unset |
+| `STUDIOBOOK_SMTP_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_FROM` | — | Send notices by e-mail; skipped when unset |
+| `STUDIOBOOK_WEBHOOK_URL` | — | POST each notice as JSON to this URL (bots, SMS gateways) |
+| `STUDIOBOOK_WEBHOOK_KIND` | `json` | `wecom` sends the WeCom group-bot shape instead |
+| `STUDIOBOOK_OUTBOX_LANG` | `zh-Hans` | Language of outgoing reminders |
 | `STUDIOBOOK_SWEEP_SECONDS` | `1800` | How often the notice sweep runs |
 | `STUDIOBOOK_NO_SWEEP` | — | Set to `1` to turn the notice sweep off |
 
@@ -176,10 +195,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-151 tests: core booking rules, credits and waitlists, web flows, multi-institution
+168 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files and translation completeness.
+calendar files, translation completeness, the payment QR flow and webhook delivery.
 
 ## Not included
 

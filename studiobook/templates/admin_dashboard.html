@@ -5,8 +5,9 @@
   <div><h1>{{ t('nav_dashboard') }}</h1><p class="muted">{{ t('today') }} &middot; {{ day_label(d.today) }}</p></div>
   <div class="row"><a class="btn" href="{{ url_for('admin_schedule') }}">{{ t('add_class') }}</a><a class="btn ghost" href="{{ url_for('admin_members') }}">{{ t('add_member') }}</a></div>
 </div>
-{% if d.pending_checkin or d.waiting_today or d.expiring_today %}
+{% if d.pending_checkin or d.waiting_today or d.expiring_today or d.pending_payments %}
 <div class="todo">
+  {% if d.pending_payments %}<a class="todo-i" href="{{ url_for('admin_payments') }}"><b>{{ d.pending_payments }}</b><span>{{ t('todo_payments') }}</span></a>{% endif %}
   {% if d.pending_checkin %}<a class="todo-i" href="{{ url_for('admin_today') }}"><b>{{ d.pending_checkin }}</b><span>{{ t('todo_checkin') }}</span></a>{% endif %}
   {% if d.waiting_today %}<a class="todo-i" href="{{ url_for('admin_schedule') }}"><b>{{ d.waiting_today }}</b><span>{{ t('todo_waitlist') }}</span></a>{% endif %}
   {% if d.expiring_today %}<a class="todo-i" href="{{ url_for('admin_members') }}"><b>{{ d.expiring_today }}</b><span>{{ t('todo_expiring') }}</span></a>{% endif %}

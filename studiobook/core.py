@@ -248,7 +248,91 @@ class Studio:
             days = (date.fromisoformat(p["expires_on"]) - today).days
             self._notice(p["member_id"], "expiry", p["id"], json.dumps(
                 {"name": p["name"] or "", "date": p["expires_on"], "days": days}, ensure_ascii=False))
-        return {"upcoming": len(upcoming), "expiring": len(expiring)}
+        delivered = self.deliver_outbox()
+        return {"upcoming": len(upcoming), "expiring": len(expiring), "delivered": delivered}
+
+    # ----------------------------------------------------------- outbound
+    # The bell only works while someone is looking. A studio wants the reminder
+    # on the phone, so the same notices can also leave by mail or by webhook
+    # (WeCom / DingTalk / Feishu bots and most SMS gateways accept one).
+    def _notice_text(self, notice, lang):
+        from .i18n import translate
+
+        try:
+            extra = json.loads(notice["extra"] or "{}")
+        except (TypeError, ValueError):
+            extra = {}
+        studio = self.studio_name()
+        if notice["kind"] == "soon":
+            when = extra.get("at", "")
+            subject = translate(lang, "mail_soon_subject", title=extra.get("title", ""), when=when[5:16])
+            body = translate(lang, "mail_soon_body", studio=studio, title=extra.get("title", ""),
+                             when=when[5:16])
+        elif notice["kind"] == "expiry":
+            subject = translate(lang, "mail_expiry_subject", name=extra.get("name", ""), days=extra.get("days", 0))
+            body = translate(lang, "mail_expiry_body", studio=studio, name=extra.get("name", ""),
+                             days=extra.get("days", 0), date=extra.get("date", ""))
+        elif notice["kind"] == "promoted":
+            subject = translate(lang, "mail_promoted_subject", title=extra.get("title", ""))
+            body = translate(lang, "mail_promoted_body", studio=studio, title=extra.get("title", ""),
+                             when=(extra.get("at") or "")[5:16])
+        else:
+            subject = studio
+            body = studio
+        return subject, body
+
+    def _post_webhook(self, url, notice, text):
+        """POST one notice. ``STUDIOBOOK_WEBHOOK_KIND=wecom`` speaks the group-bot shape."""
+        import urllib.request
+
+        if os.environ.get("STUDIOBOOK_WEBHOOK_KIND", "json").strip().lower() == "wecom":
+            payload = {"msgtype": "text", "text": {"content": text}}
+        else:
+            payload = {"app": "studiobook", "event": "notice", "kind": notice["kind"],
+                       "studio": self.studio_name(), "member": notice.get("member_name", ""),
+                       "email": notice.get("member_email", ""), "phone": notice.get("member_phone", ""),
+                       "text": text}
+        request = urllib.request.Request(
+            url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=4) as response:
+                return 200 <= response.status < 300
+        except Exception:
+            return False
+
+    def deliver_outbox(self, limit=20, max_age_days=3):
+        """Send notices that have not left yet. Best effort: a dead webhook never breaks a page."""
+        since = (self.now() - timedelta(days=max_age_days)).strftime("%Y-%m-%d %H:%M:%S")
+        rows = self.rows(
+            """SELECT n.id, n.kind, n.extra, n.member_id, m.name AS member_name,
+                      m.email AS member_email, m.phone AS member_phone
+               FROM notices n JOIN members m ON m.id = n.member_id
+               WHERE n.sent_at = '' AND n.created_at >= ? ORDER BY n.id LIMIT ?""", (since, limit))
+        if not rows:
+            return {"sent": 0, "failed": 0}
+        smtp = bool(os.environ.get("STUDIOBOOK_SMTP_HOST"))
+        hook = (os.environ.get("STUDIOBOOK_WEBHOOK_URL") or "").strip()
+        if not smtp and not hook:
+            return {"sent": 0, "failed": 0, "configured": False}
+        lang = os.environ.get("STUDIOBOOK_OUTBOX_LANG", "zh-Hans")
+        sent = failed = 0
+        for row in rows:
+            subject, text = self._notice_text(row, lang)
+            ok = False
+            if smtp and row["member_email"]:
+                ok = mail(row["member_email"], subject, text) or ok
+            if hook:
+                ok = self._post_webhook(hook, row, text) or ok
+            if ok:
+                with self.lock:
+                    self.db.execute("UPDATE notices SET sent_at = ? WHERE id = ?", (self._stamp(), row["id"]))
+                    self.db.commit()
+                sent += 1
+            else:
+                failed += 1
+        return {"sent": sent, "failed": failed, "configured": True}
+
 
     def rows(self, sql, params=()):
         with self.lock:
@@ -460,6 +544,95 @@ class Studio:
 
     def list_purchases(self, member_id):
         return self.rows("SELECT * FROM purchases WHERE member_id = ? ORDER BY id DESC", (member_id,))
+
+    # ------------------------------------------------------- pay at the desk
+    # Most small studios take money on a personal WeChat/Alipay QR code, not
+    # through a merchant API. So the app shows the code, the member says "paid",
+    # and the teacher confirms — no credentials, no gateway, no reconciliation.
+    def set_pay_qr(self, filename):
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO settings (key, value) VALUES ('pay_qr', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                ((filename or "").strip(),))
+            self.db.commit()
+        return {"pay_qr": (filename or "").strip()}, 200
+
+    def pay_qr(self):
+        return self.setting("pay_qr", "")
+
+    def request_payment(self, member_id, plan_id, note=""):
+        plan = self.row("SELECT * FROM plans WHERE id = ? AND active = 1", (plan_id,))
+        if plan is None:
+            return err("plan not found", 404, "e_not_found")
+        if self.member(member_id) is None:
+            return err("member not found", 404, "e_not_found")
+        waiting = self.row(
+            "SELECT * FROM payment_requests WHERE member_id = ? AND plan_id = ? AND status = 'pending'",
+            (member_id, plan_id))
+        if waiting:
+            return err("you already have a request waiting for confirmation", 409, "e_pay_pending")
+        with self.lock:
+            cur = self.db.execute(
+                "INSERT INTO payment_requests (member_id, plan_id, amount, note, status, created_at) "
+                "VALUES (?, ?, ?, ?, 'pending', ?)",
+                (member_id, plan_id, plan["price"], str(note or "").strip()[:200], self._stamp()))
+            self.db.commit()
+        self.audit("pay_request", f"member {member_id}", f"{plan['name']} · {plan['price']}", ref=cur.lastrowid,
+                   amount=plan["price"])
+        return {"id": cur.lastrowid, "plan": plan["name"], "amount": plan["price"]}, 201
+
+    def payments(self, status=None):
+        sql = """SELECT r.*, m.name AS member_name, m.email AS member_email, m.phone AS member_phone,
+                        p.name AS plan_name, p.kind AS plan_kind
+                 FROM payment_requests r
+                 JOIN members m ON m.id = r.member_id
+                 JOIN plans p ON p.id = r.plan_id"""
+        params = ()
+        if status:
+            sql += " WHERE r.status = ?"
+            params = (status,)
+        return self.rows(sql + " ORDER BY r.id DESC", params)
+
+    def my_payments(self, member_id):
+        return self.rows("SELECT * FROM payment_requests WHERE member_id = ? ORDER BY id DESC LIMIT 10",
+                         (member_id,))
+
+    def pending_payment_count(self):
+        return self.row("SELECT COUNT(*) AS n FROM payment_requests WHERE status = 'pending'")["n"]
+
+    def confirm_payment(self, request_id, actor="teacher"):
+        """Money arrived: sell the plan and close the request in one go."""
+        found = self.row("SELECT * FROM payment_requests WHERE id = ?", (request_id,))
+        if found is None:
+            return err("request not found", 404, "e_not_found")
+        if found["status"] != "pending":
+            return err("this request was already handled", 409, "e_pay_done")
+        result = self.sell_plan(found["member_id"], found["plan_id"], method="transfer",
+                                note=f"online #{request_id}")
+        if result[1] >= 400:
+            return result
+        with self.lock:
+            self.db.execute(
+                "UPDATE payment_requests SET status = 'confirmed', handled_at = ?, handled_by = ? WHERE id = ?",
+                (self._stamp(), actor, request_id))
+            self.db.commit()
+        self.audit("pay_confirm", f"member {found['member_id']}", f"request {request_id} · {found['amount']}",
+                   ref=request_id, amount=found["amount"])
+        return {"id": request_id, "purchase": result[0]["id"]}, 200
+
+    def reject_payment(self, request_id, actor="teacher", reason=""):
+        found = self.row("SELECT * FROM payment_requests WHERE id = ?", (request_id,))
+        if found is None:
+            return err("request not found", 404, "e_not_found")
+        if found["status"] != "pending":
+            return err("this request was already handled", 409, "e_pay_done")
+        with self.lock:
+            self.db.execute(
+                "UPDATE payment_requests SET status = 'rejected', handled_at = ?, handled_by = ?, note = ? WHERE id = ?",
+                (self._stamp(), actor, str(reason or "").strip()[:200], request_id))
+            self.db.commit()
+        self.audit("pay_reject", f"member {found['member_id']}", f"request {request_id}", ref=request_id)
+        return {"id": request_id}, 200
 
     # ---------------------------------------------------------------- members
     def _new_code(self):
@@ -1091,6 +1264,7 @@ class Studio:
             "pending_checkin": pending,
             "expiring_today": expiring_today,
             "waiting_today": waiting_today,
+            "pending_payments": self.pending_payment_count(),
             "today_classes": today_classes,
             "today_bookings": sum(c["booked"] for c in today_classes),
             "week_classes": len(week),
@@ -1192,6 +1366,8 @@ class Studio:
                 "plans": plans, "types": self.list_types(active_only=True),
                 "stats": self.attendance_stats(member_id),
                 "address": self.setting("studio_address", ""),
+                "shop": self.list_plans(active_only=True),
+                "pay_pending": [p for p in self.my_payments(member_id) if p["status"] == "pending"],
                 "next_class": next_class,
                 "expiring": [p for p in plans if p["expiring_soon"]]}
 

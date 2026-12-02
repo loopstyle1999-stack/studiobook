@@ -1,8 +1,10 @@
 """Pages for members: log in, browse the schedule, book and cancel, see plans. Works as an installable web app."""
+import os
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
-from flask import Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import (Response, abort, flash, jsonify, redirect, render_template, request, send_from_directory,
+                   session, url_for)
 
 from .i18n import translate
 from .web import current_lang, flash_result, redirect_back, to_int
@@ -162,6 +164,32 @@ def register(app, studio, set_user_password=None):
     @member_page
     def member_account(member_id):
         return render_template("me_account.html", d=studio.portal(member_id), tab="account")
+
+    # ------------------------------------------------- buying a pack at the desk
+    @app.get("/pay-qr")
+    def pay_qr_image():
+        """The studio's own WeChat/Alipay code. Public on purpose: it is meant to be scanned."""
+        name = os.path.basename(studio.pay_qr() or "")
+        if not name:
+            abort(404)
+        return send_from_directory(app.config["DATA_DIR"], name, max_age=60)
+
+    @app.get("/me/buy/<int:plan_id>")
+    @member_page
+    def member_buy(member_id, plan_id):
+        plan = studio.row("SELECT * FROM plans WHERE id = ? AND active = 1", (plan_id,))
+        if plan is None:
+            abort(404)
+        return render_template("me_buy.html", plan=plan, qr=studio.pay_qr(), tab="account",
+                               payments=[p for p in studio.my_payments(member_id) if p["status"] == "pending"],
+                               address=studio.setting("studio_address", ""))
+
+    @app.post("/me/pay-request")
+    @member_page
+    def member_pay_request(member_id):
+        plan_id = to_int(request.form.get("plan_id"))
+        flash_result(studio.request_payment(member_id, plan_id, request.form.get("note", "")), "pay_requested")
+        return redirect(url_for("member_account"))
 
     @app.get("/me/notices")
     @member_page

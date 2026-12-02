@@ -38,6 +38,24 @@
 </div>
 {% else %}<div class="empty">{{ t('no_active_plan') }}</div>{% endfor %}
 
+{% if d.pay_pending %}
+<div class="promo-banner" role="status"><span>{{ t('pay_waiting_admin', n=d.pay_pending|length) }}</span></div>
+{% endif %}
+<h3>{{ t('buy_credits') }}</h3>
+{% if d.shop %}
+<div class="card list">
+  {% for p in d.shop %}
+  <div>
+    <span class="grow"><b>{{ p.name }}</b>
+      <span class="muted" style="display:block">{{ t('kind_' + p.kind) }}{% if p.kind == 'pack' %} &middot; {{ t('credits_n', n=p.credits) }}{% endif %}{% if p.valid_days %} &middot; {{ t('valid_days_n', n=p.valid_days) }}{% endif %}</span>
+    </span>
+    <b>{{ money(p.price) }}</b>
+    <a class="btn sm" href="{{ url_for('member_buy', plan_id=p.id) }}">{{ t('buy') }}</a>
+  </div>
+  {% endfor %}
+</div>
+{% else %}<p class="muted">{{ t('no_plans_yet') }}</p>{% endif %}
+
 <h3>{{ t('attendance') }}</h3>
 <div class="card list">
   <div><span class="grow">{{ t('stat_visits') }}</span><b>{{ d.stats.visits }}</b></div>

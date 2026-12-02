@@ -1,4 +1,5 @@
 """Admin dashboard (browser login with a session cookie)."""
+import os
 from datetime import date, timedelta
 from functools import wraps
 
@@ -6,6 +7,12 @@ from flask import Response, abort, flash, jsonify, redirect, render_template, re
 
 from .core import METHODS
 from .i18n import STRINGS, translate
+
+
+def _looks_like_image(data):
+    """Magic bytes, not the browser's Content-Type: a renamed .exe should not land in the data folder."""
+    return (data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff")
+            or (data[:4] == b"RIFF" and data[8:12] == b"WEBP"))
 from .web import current_lang, flash_result, layout_week, redirect_back, to_int
 
 
@@ -299,6 +306,55 @@ def register(app, studio, password_ok, admin_enabled):
         return render_template("admin_share.html", page="settings",
                                address=studio.setting("studio_address", ""))
 
+    # ------------------------------------------------------- money at the desk
+    @app.get("/admin/payments")
+    @admin_page
+    def admin_payments():
+        return render_template("admin_payments.html", page="payments",
+                               pending=studio.payments("pending"), history=studio.payments()[:40],
+                               qr=studio.pay_qr())
+
+    @app.post("/admin/payments/<int:request_id>/confirm")
+    @admin_page
+    def admin_payment_confirm(request_id):
+        flash_result(studio.confirm_payment(request_id, admin_actor()), "paid_ok")
+        return redirect(url_for("admin_payments"))
+
+    @app.post("/admin/payments/<int:request_id>/reject")
+    @admin_page
+    def admin_payment_reject(request_id):
+        flash_result(studio.reject_payment(request_id, admin_actor(), request.form.get("reason", "")),
+                     "rejected_ok")
+        return redirect(url_for("admin_payments"))
+
+    @app.post("/admin/pay-qr")
+    @admin_page
+    def admin_pay_qr():
+        """Store the studio's own WeChat/Alipay code next to the database."""
+        lang = current_lang()
+        if request.form.get("remove"):
+            studio.set_pay_qr("")
+            flash(translate(lang, "pay_qr_saved"), "ok")
+            return redirect(url_for("admin_settings"))
+        upload = request.files.get("qr")
+        if upload is None or not upload.filename:
+            flash(translate(lang, "e_qr_file"), "error")
+            return redirect(url_for("admin_settings"))
+        ext = os.path.splitext(upload.filename)[1].lower()
+        data = upload.read(600 * 1024)
+        if ext not in (".png", ".jpg", ".jpeg", ".webp") or not _looks_like_image(data):
+            flash(translate(lang, "e_qr_type"), "error")
+            return redirect(url_for("admin_settings"))
+        if len(data) > 512 * 1024:
+            flash(translate(lang, "e_qr_size"), "error")
+            return redirect(url_for("admin_settings"))
+        name = "pay-qr" + (".jpg" if ext in (".jpg", ".jpeg") else ext)
+        with open(os.path.join(app.config["DATA_DIR"], name), "wb") as handle:
+            handle.write(data)
+        studio.set_pay_qr(name)
+        flash(translate(lang, "pay_qr_saved"), "ok")
+        return redirect(url_for("admin_settings"))
+
     @app.get("/admin/audit")
     @admin_page
     def admin_audit():
@@ -480,4 +536,5 @@ def register(app, studio, password_ok, admin_enabled):
             return redirect(url_for("admin_settings"))
         return render_template("admin_settings.html", cutoff=studio.cutoff_hours(), window_days=studio.window_days(),
                                name=studio.setting("studio_name", ""),
-                               address=studio.setting("studio_address", ""), page="settings")
+                               address=studio.setting("studio_address", ""),
+                               pay_qr=studio.pay_qr(), page="settings")

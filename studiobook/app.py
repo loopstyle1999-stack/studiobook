@@ -89,6 +89,8 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
             admin_password = _read_password_file(db_path)
     app.secret_key = _secret_key(db_path)
     app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
+    app.config["DATA_DIR"] = (os.path.dirname(os.path.abspath(db_path)) if db_path != ":memory:"
+                              else os.path.abspath(os.path.dirname(os.environ.get("STUDIOBOOK_DB", "studiobook.db"))))
     app.config.setdefault("LAN_MODE", os.environ.get("STUDIOBOOK_HOST", "127.0.0.1") not in
                           ("127.0.0.1", "localhost", "::1", ""))
     try:

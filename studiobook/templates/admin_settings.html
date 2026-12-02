@@ -40,6 +40,25 @@
   <p class="muted" style="margin-top:.5rem">{{ t('install_hint') }}</p>
 </section>
 
+<section class="card">
+  <h2>{{ t('pay_qr') }}</h2>
+  <p class="muted">{{ t('pay_qr_hint') }}</p>
+  {% if pay_qr %}
+  <div class="sharebox" style="align-items:center">
+    <div class="shareqr"><img src="{{ url_for('pay_qr_image') }}?v={{ pay_qr }}" alt="{{ t('pay_qr') }}" style="width:150px;height:150px;object-fit:contain;display:block"></div>
+    <form method="post" action="{{ url_for('admin_pay_qr') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="remove" value="1">
+      <button class="ghost sm">{{ t('remove') }}</button>
+    </form>
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('admin_pay_qr') }}" enctype="multipart/form-data" class="stack" style="margin-top:.7rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="qr" accept="image/png,image/jpeg,image/webp" required>
+    <button class="ghost" style="width:auto">{{ t('upload') }}</button>
+  </form>
+</section>
+
 {% if multi_tenant %}
 <section class="card">
   <h2>{{ t('admin_account') }}</h2>
