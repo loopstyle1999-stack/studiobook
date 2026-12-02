@@ -19,7 +19,22 @@
 <section class="card flat">
   <h2>{{ t('member_page') }}</h2>
   <p class="muted">{{ t('member_page_hint') }}</p>
+  {% set links = share_links() %}
+  {% if links %}
+  <div class="sharebox">
+    <div class="shareqr">{{ qr_svg(links[0] ~ '/login')|safe }}</div>
+    <div class="sharemeta">
+      <p class="code">{{ links[0] }}/login</p>
+      {% if links|length > 1 %}<p class="muted" style="font-size:.82rem">{{ links[1:]|join(' · ') }}</p>{% endif %}
+      <p class="muted">{{ t('share_qr_hint') }}</p>
+      <p class="muted">{{ t('share_join_code') }} <b class="code">{{ join_code }}</b></p>
+      <p style="margin-top:.4rem"><a class="btn sm ghost" href="{{ url_for('admin_share') }}" target="_blank" rel="noopener">{{ t('share_open') }}</a></p>
+    </div>
+  </div>
+  {% else %}
   <p class="code" style="margin-top:.5rem">{{ request.host_url }}login</p>
+  <p class="muted" style="margin-top:.5rem">{{ t('share_off') }}</p>
+  {% endif %}
   <p class="muted" style="margin-top:.5rem">{{ t('install_hint') }}</p>
 </section>
 

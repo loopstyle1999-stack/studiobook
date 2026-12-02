@@ -266,6 +266,12 @@ def register(app, studio, password_ok, admin_enabled):
         flash_result(studio.leave_waitlist(entry_id), "removed_ok")
         return redirect_back("admin_schedule")
 
+    @app.get("/admin/share")
+    @admin_page
+    def admin_share():
+        """A big, printable QR code for the front desk: 'scan this to book a class'."""
+        return render_template("admin_share.html", page="settings")
+
     @app.get("/admin/audit")
     @admin_page
     def admin_audit():

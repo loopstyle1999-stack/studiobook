@@ -1,25 +1,31 @@
 @echo off
 rem ---------------------------------------------------------------------------
-rem  StudioBook - start the server.
+rem  StudioBook - double-click to start.
 rem
-rem  Double-click for this computer only. Run "start.bat lan" (or double-click
-rem  start-lan.bat) to let other devices on the same Wi-Fi connect.
+rem    start.bat            this computer only
+rem    start-lan.bat        same Wi-Fi: phones and other computers can connect
 rem
-rem  The first run creates .venv and installs Flask, so it needs a moment and
-rem  an internet connection. Later runs start straight away.
+rem  The first run creates .venv and installs Flask + segno, so it needs a
+rem  moment and an internet connection. Later runs start straight away.
+rem
+rem  Nothing here needs a command line: the app opens in its own window.
 rem ---------------------------------------------------------------------------
 setlocal EnableExtensions
 cd /d "%~dp0"
+title StudioBook - close this window to stop
 
 set "MODE=%~1"
 set "STUDIOBOOK_DB=%~dp0studiobook.db"
+set "LAUNCH="
 
 if /i "%MODE%"=="lan" (
   set "STUDIOBOOK_HOST=0.0.0.0"
+  set "LAUNCH=--lan"
 ) else (
   if not defined STUDIOBOOK_HOST set "STUDIOBOOK_HOST=127.0.0.1"
 )
-if not defined PORT set "PORT=5000"
+if defined PORT set "LAUNCH=%LAUNCH% --port %PORT%"
+if defined STUDIOBOOK_NO_BROWSER set "LAUNCH=%LAUNCH% --no-window"
 
 echo.
 echo   StudioBook
@@ -71,9 +77,9 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 :deps
-rem ---- 2. install the app the first time, or when Flask is missing ----------
-".venv\Scripts\python.exe" -c "import flask" >nul 2>&1
-if %errorlevel%==0 goto run
+rem ---- 2. install the app the first time, or when a dependency is missing ----
+".venv\Scripts\python.exe" -c "import flask, segno" >nul 2>&1
+if %errorlevel%==0 goto firewall
 
 echo   Installing dependencies ...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip >nul 2>&1
@@ -88,34 +94,22 @@ if errorlevel 1 (
   exit /b 1
 )
 
+:firewall
+rem ---- 3. LAN mode: Windows must allow incoming connections, once ----------
+if /i not "%MODE%"=="lan" goto run
+netsh advfirewall firewall show rule name="StudioBook LAN" >nul 2>&1
+if not errorlevel 1 goto run
+echo   Windows will now ask once for permission to accept connections from
+echo   this Wi-Fi. Choose Yes; the rule is remembered.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~dp0allow-lan.bat' -Verb RunAs -Wait" >nul 2>&1
+
 :run
 echo.
-echo   Sign-in page : http://127.0.0.1:%PORT%/login
-if /i "%MODE%"=="lan" call :show_lan
+echo   Starting StudioBook ...
 echo.
-echo   Keep this window open. Close it to stop the server.
-echo.
-
-rem open the browser once the server has had a moment to bind the port
-if not defined STUDIOBOOK_NO_BROWSER start "" cmd /c "timeout /t 2 >nul & start http://127.0.0.1:%PORT%/login"
-
-".venv\Scripts\python.exe" -m studiobook.app
+".venv\Scripts\python.exe" -m studiobook.desktop %LAUNCH%
 
 echo.
-echo   Server stopped.
+echo   StudioBook stopped.
 pause
-exit /b 0
-
-rem ---------------------------------------------------------------------------
-:show_lan
-set "LANIP="
-for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254*' } | Select-Object -First 1).IPAddress" 2^>nul`) do set "LANIP=%%i"
-if defined LANIP (
-  echo   Same Wi-Fi   : http://%LANIP%:%PORT%/login
-  echo.
-  echo   Share that address. If others cannot open it, allow Python through
-  echo   Windows Firewall for private networks when Windows asks.
-) else (
-  echo   Could not detect a LAN address. Run ipconfig to find this PC's IPv4.
-)
 exit /b 0

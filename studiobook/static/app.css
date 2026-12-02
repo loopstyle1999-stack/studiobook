@@ -1598,3 +1598,19 @@ button.sky-toggle[data-mode="afternoon"], button.sky-toggle[data-mode="night"] {
   margin-top: auto; padding-top: .7rem; border-top: var(--rule);
   font-size: .7rem; color: var(--muted); letter-spacing: .06em; text-transform: uppercase;
 }
+
+/* ---- LAN sharing: address + scannable QR for phones ---- */
+.sharebox { display: flex; gap: 1.1rem; align-items: flex-start; flex-wrap: wrap; margin-top: .9rem; }
+.sharemeta { display: flex; flex-direction: column; gap: .3rem; min-width: 13rem; }
+.sharemeta p { margin: 0; }
+.shareqr {
+  background: #fff; padding: .55rem; border-radius: 14px; line-height: 0;
+  box-shadow: 0 1px 2px rgba(20, 20, 20, .14);
+}
+.shareqr svg { width: 164px; height: 164px; display: block; }
+.sharepage { display: grid; justify-items: center; gap: .7rem; text-align: center; padding: 2rem 1rem; }
+.shareqr.big { padding: .9rem; border-radius: 18px; }
+.shareqr.big svg { width: min(60vw, 290px); height: min(60vw, 290px); }
+.shareaddr { margin: 0; font-size: 1.15rem; word-break: break-all; text-transform: none; letter-spacing: 0; }
+.sharejoin { font-size: 1.05rem; }
+@media print { .sharepage { box-shadow: none; border: none; } }

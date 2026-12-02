@@ -1,14 +1,15 @@
 [project]
 name = "studiobook"
-version = "0.7.0"
+version = "0.8.0"
 description = "Self-hosted booking and membership management for small studios (yoga, pilates, dance, training)."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-dependencies = ["Flask>=3.0"]
+dependencies = ["Flask>=3.0", "segno>=1.5"]
 
 [project.scripts]
 studiobook = "studiobook.app:main"
+studiobook-desktop = "studiobook.desktop:main"
 
 [build-system]
 requires = ["setuptools>=68"]

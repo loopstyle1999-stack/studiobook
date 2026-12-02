@@ -1,7 +1,7 @@
 # 交接文档 · studiobook
 
 > 写给下一位接手的人（或 AI）。目标：**30 分钟内能跑起来、看懂结构、知道哪里不能碰**。
-> 最后更新：2026-11-27
+> 最后更新：2026-12-02
 
 ---
 
@@ -19,8 +19,8 @@
 
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
-- 规模：Python 约 3600 行（其中 `i18n.py` 1071 行是三种语言的文案），前端 2 个文件（`app.css` 960 行 / `app.js` 944 行），24 个模板
-- 测试：115 个，全部通过（`python -m pytest -q`，约 30 秒）
+- 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
+- 测试：123 个，全部通过（`python -m pytest -q`，约 35 秒）
 
 ---
 
@@ -29,15 +29,16 @@
 Windows 上最省事：
 
 ```
-双击 D:\workbuddy\studiobook\start.bat        # 仅本机 http://127.0.0.1:5000
+双击 D:\workbuddy\studiobook\start.bat        # 仅本机，自带一个独立窗口
 双击 D:\workbuddy\studiobook\start-lan.bat     # 同 Wi-Fi 可访问，会打印局域网地址
+双击 D:\workbuddy\studiobook\make-shortcut.bat # 桌面图标（可选，做一次就行）
 ```
 
-手动跑（任意平台）：
+`start*.bat` 现在调 `studiobook.desktop`（不是 `studiobook.app`）：它会挑空闲端口、
+开 Edge/Chrome 的 `--app` 窗口、识别已在运行的实例。只想跑纯服务端（服务器/容器）还是用：
 
 ```bash
-cd D:\workbuddy\studiobook
-.venv\Scripts\python.exe -m studiobook.app     # 或 pip install -e . && python -m studiobook.app
+.venv\Scripts\python.exe -m studiobook.app
 ```
 
 环境变量：
@@ -403,6 +404,34 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
   全新克隆是没有管理员的，正确入口是登录页的「New here? Create an institution」。已改正，并补了截图和配置项表。
 - `pyproject.toml` 的 `package-data` 只有 `static/*`，**不递归**，`pip install .` 会漏掉 `static/fonts/`，
   字体 404。补了 `static/*/*`，并用 `pip wheel` 验证过 wheel 里确实有 3 个字体文件。
+
+---
+
+## 12d. 2026-12-02 晚：当软件用 + 局域网共享（v0.8.0）
+
+目标：陌生人 clone 下来**双击就是一个软件**，同一 Wi-Fi 的学员用手机直接连。
+
+**双击 → 独立窗口**（`studiobook/desktop.py`，`start.bat` / `start.sh` 都走它）
+
+- 用 `werkzeug.serving.make_server(..., threaded=True)`，不用 `app.run`，一个进程能同时伺候全馆。
+- 有 Edge/Chrome 就用 `--app=http://127.0.0.1:PORT/login --window-size=1280,900` 开一个**没有地址栏和标签页**的窗口；找不到就退回默认浏览器。`browser_exe()` 覆盖 Windows 三处安装路径、macOS 两个 .app、以及 PATH 里的 chrome/chromium。
+- **第二次双击不会再起一个服务**：先 `GET /healthz`，返回 `{"app":"studiobook","lan":...,"port":...}` 且模式一致，就直接开窗口退出。`/healthz` 就是为此加的，别删。
+- 端口被占会自动往后找。**坑**：Windows 上 werkzeug 的 socket 带 `SO_REUSEADDR`，第二个进程能成功 bind `0.0.0.0:5000`（而前一个在 `127.0.0.1:5000`），请求全被前一个接走，表现为「启动了但没反应」。所以 `port_free()` 必须先用 `connect_ex("127.0.0.1", port)` 探活，再试 bind；`bind_server()` 里还有一层 bind 失败重试。
+- 控制台只输出 ASCII（中文 Windows 控制台是 cp936，打中文会炸），并且 `flush=True`，否则管道/重定向时横幅不出现。
+
+**局域网**
+
+- `netinfo.py`：`primary_ip()` 用 UDP `connect(("10.255.255.255",1))` 取默认路由地址（不发包）。`lan_ips()` 会按 `_rank()` 排序：`192.168` > `10.` > `172.16-31` > 其它 > `100.64/10` > `198.18/15`。开发机开着代理时默认路由是 `198.18.0.1`（Clash TUN），不排序就会把学员指到一个他们根本连不上的地址。
+- `allow-lan.bat`：一次 UAC，`netsh advfirewall firewall add rule ... program=".venv\Scripts\python.exe" profile=private`。按**程序**而不是按端口，换端口不用重新加规则；`start.bat` 在 LAN 模式启动前检查规则是否存在，缺了才提权，不会每次都弹 UAC。
+- 设置页的「学员页面」卡片在 LAN 模式显示二维码 + 地址 + 班级码；只在本机模式时显示一句「双击 start-lan.bat」，并链接到 `/admin/share`（大字二维码 + 打印，贴前台用）。
+- 二维码用 `segno`（新增依赖，纯 Python），`qr_svg()` 输出**白底黑码**的 inline SVG——深色主题下透明底会扫不出来，别改成跟随主题色。
+- **坑**：卡片标题 `h2` 全局 `text-transform: uppercase`，地址放进去会变成 `HTTP://10.15.10.47:5000/LOGIN`。`.shareaddr` 里显式 `text-transform:none`。
+
+**桌面快捷方式**：`make-shortcut.bat` 用 WScript.Shell 建 `.lnk`，图标是 `studiobook/static/icon.ico`（PIL 从 `icon-512.png` 生成 16/24/32/48/64/128/256 七个尺寸，提交进仓库，运行时不需要 PIL）。
+
+**新增文件**：`studiobook/desktop.py`、`studiobook/netinfo.py`、`templates/admin_share.html`、`static/icon.ico`、`allow-lan.bat`、`make-shortcut.bat`、`快速开始.md`（给老板看的中文三步上手）、`tests/test_share.py`。
+
+测试 115 → **123**（`tests/test_share.py`：地址过滤与排序、端口探活、`/healthz`、本机/LAN 两种设置页、`/admin/share` 需登录）。
 
 ---
 

@@ -22,7 +22,7 @@ from datetime import datetime
 from flask import (Flask, Response, flash, has_request_context, redirect, render_template,
                    request, send_from_directory, session, url_for)
 
-from . import admin, api, portal
+from . import admin, api, netinfo, portal
 from .core import Studio
 from .db import connect
 from .i18n import LABELS, translate
@@ -89,6 +89,12 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
             admin_password = _read_password_file(db_path)
     app.secret_key = _secret_key(db_path)
     app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
+    app.config.setdefault("LAN_MODE", os.environ.get("STUDIOBOOK_HOST", "127.0.0.1") not in
+                          ("127.0.0.1", "localhost", "::1", ""))
+    try:
+        app.config.setdefault("PORT", int(os.environ.get("PORT") or 5000))
+    except ValueError:
+        app.config.setdefault("PORT", 5000)
 
     multi = db_path != ":memory:"
     registry = None
@@ -177,6 +183,7 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
                             if (registry and session.get("admin_id") and session.get("admin")) else ""),
             current_group=group,
             join_code=group["join_code"] if group else "",
+            lan_mode=bool(app.config.get("LAN_MODE")),
             t=lambda key, **values: translate(lang, key, **values),
         )
 
@@ -225,6 +232,23 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
                     rects.append(f'<rect x="{x}" y="{y}" width="1" height="1" fill="currentColor"/>')
                 bit_idx += 1
         return f'<svg viewBox="-1 -1 {n + 2} {n + 2}" width="76" height="76" shape-rendering="crispEdges" aria-hidden="true">{"".join(rects)}</svg>'
+
+    @app.template_global()
+    def share_links():
+        """Addresses a phone on the same Wi-Fi can open; empty when LAN mode is off."""
+        if not app.config.get("LAN_MODE"):
+            return []
+        return netinfo.share_links(app.config.get("PORT") or 5000)
+
+    @app.template_global()
+    def qr_svg(text, scale=5):
+        """Real, scannable QR code. Returns "" if segno is missing (old environment)."""
+        try:
+            import segno
+        except ImportError:
+            return ""
+        code = segno.make(text, error="m")
+        return code.svg_inline(scale=scale, border=2, dark="#111111", light="#ffffff", omitsize=True)
 
     @app.template_global()
     def day_label(value):
@@ -562,6 +586,13 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
         return redirect(url_for("join_group"))
 
     # ---- installable web app (works on phones: "Add to Home screen") ----
+    @app.get("/healthz")
+    def healthz():
+        """Lets the desktop launcher recognise its own server before opening a window."""
+        body = {"app": "studiobook", "lan": bool(app.config.get("LAN_MODE")),
+                "port": app.config.get("PORT")}
+        return Response(json.dumps(body), mimetype="application/json")
+
     @app.get("/manifest.webmanifest")
     def manifest():
         body = {

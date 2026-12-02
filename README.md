@@ -3,25 +3,22 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.7 — rounded type, three skies, water-tank plan cards, and the studio
-tools that were missing.
+**Status:** v0.8 — a double-click desktop start, one-Wi-Fi sharing with a scannable
+QR code, and the rounded type, three skies and water-tank plan cards from 0.7.
 
-## What's new in 0.7
+## What's new in 0.8
 
-- **Rounded type**: Quicksand for Latin and digits, ZCOOL KuaiLe for Chinese, both
-  self-hosted and preloaded so Chinese no longer flashes in.
-- **Three skies** — morning, afternoon and night — behind one button in the header.
-  Night brings the dark UI with it, so text never lands on a background it can't sit on.
-- **Plan cards are water tanks**: the level is credits left over credits total, with
-  drifting waves, a glint and the odd bubble.
-- **Edit a class in place** — title, coach, seats, length, type — without losing the
-  roster. Raising the seats pulls people off the waitlist.
-- **A change log** (`/admin/audit`) of who sold, cancelled, edited or checked in what,
-  with undo for sales and hand-added credits.
-- **Reports by week, month or last month**, printable week grid, CSV export by date range.
-- **For students**: waitlist position, an attendance panel, expiry warnings, and a bell
-  with notices — promotions off the waitlist, classes coming up, packs about to run out.
-  A background sweep keeps those timely even when nobody has the app open.
+- **It behaves like a program.** Double-clicking `start.bat` starts the server *and*
+  opens it in its own window (Edge/Chrome app mode: no tabs, no address bar). A second
+  double-click re-opens the running copy instead of starting another server, and a busy
+  port rolls over to the next free one automatically.
+- **`make-shortcut.bat`** puts a StudioBook icon on the desktop, so it starts like any
+  other app.
+- **Sharing on one Wi-Fi is a real feature, not a printed URL.** `start-lan.bat` asks
+  Windows once for firewall permission, then Settings → *LAN sharing* shows the address
+  as a **scannable QR code** plus the class code, with a printable full-screen version
+  for the front desk.
+- **`segno`** is the only new dependency, for real QR codes (the old badge was decorative).
 
 ## What it does
 
@@ -58,9 +55,8 @@ backup of their own institution.
 ## Quick start
 
 **Windows** — double-click **`start.bat`**. It creates a private environment, installs
-what it needs (first run only, needs internet), starts the server and opens the browser.
-For other devices on the same Wi-Fi, use **`start-lan.bat`** instead; it prints the
-address to share.
+what it needs (first run only, needs internet), then opens StudioBook in its own window.
+Want a desktop icon? Run **`make-shortcut.bat`** once.
 
 **macOS / Linux**
 
@@ -79,7 +75,28 @@ python3 -m venv .venv
 ```
 
 Python 3.10 or newer. Nothing else is required — no database server, no Node, no
-internet connection once installed. Data lives in `studiobook.db` next to the app.
+internet connection once installed. Data lives in `studiobook.db` next to the app, so
+`git pull` updates the code without touching the studio's data.
+
+## Use it with the whole studio on one Wi-Fi
+
+One computer runs StudioBook; everyone else — phones, the front desk tablet, the
+teacher's laptop — uses it in a browser. No accounts to create anywhere else, no
+internet needed.
+
+1. On the computer that will keep the data, double-click **`start-lan.bat`**.
+   Windows asks once for firewall permission — say **Yes**; the rule is remembered.
+2. The window prints the address, e.g. `http://192.168.1.5:5000/login`.
+3. In StudioBook, open **Settings → LAN sharing**. It shows that address as a **QR
+   code** and the class code. Students scan it with a phone camera and sign in — no
+   typing a URL.
+4. Press **Print** on the same page to pin the QR code at the front desk.
+
+Notes: the computer must stay awake and on the same Wi-Fi; give it a fixed address in
+the router if you want the QR code to keep working after a reboot. Everything is
+plain HTTP on the local network — do not forward the port to the internet. If phones
+cannot connect, run **`allow-lan.bat`** once (it asks for administrator permission and
+adds the firewall rule for private networks only).
 
 ## First run
 
@@ -133,8 +150,9 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-91 tests: core booking rules, credits and waitlists, web flows, and multi-institution
-behaviour (isolation, class codes, joining, leaving, team management, password resets).
+123 tests: core booking rules, credits and waitlists, web flows, multi-institution
+behaviour (isolation, class codes, joining, leaving, team management, password resets),
+and the launcher/QR sharing helpers.
 
 ## Not included
 
