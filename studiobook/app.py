@@ -643,6 +643,15 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
     def offline():
         return render_template("offline.html")
 
+    # ---- a dead link should still look like this app, not like a traceback ----
+    @app.errorhandler(404)
+    def not_found(_error):
+        return render_template("error.html", code=404, title_key="e_404", page=None), 404
+
+    @app.errorhandler(500)
+    def server_error(_error):
+        return render_template("error.html", code=500, title_key="e_500", page=None), 500
+
     api.register(app, studio, password_ok, bool(admin_password))
     admin.register(app, studio, password_ok, bool(admin_password))
     portal.register(app, studio, set_user_password=registry.set_user_password if registry else None)

@@ -13,6 +13,8 @@
     <p class="muted">{{ t('cutoff_hint') }}</p>
     <label style="width:12rem">{{ t('window_label') }}<input type="number" name="window_days" min="1" max="365" value="{{ window_days }}"></label>
     <p class="muted">{{ t('window_hint') }}</p>
+    <label>{{ t('address_label') }}<input name="address" value="{{ address }}" maxlength="120" placeholder="{{ t('address_placeholder') }}"></label>
+    <p class="muted">{{ t('address_hint') }}</p>
     <button>{{ t('save') }}</button>
   </form>
 </section>

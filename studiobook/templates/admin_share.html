@@ -17,10 +17,12 @@
   <div class="shareqr big">{{ qr_svg(links[0] ~ '/login', scale=10)|safe }}</div>
   <h2 class="code shareaddr">{{ links[0] }}/login</h2>
   <p class="muted">{{ t('share_qr_hint') }}</p>
+  {% if address %}<p class="muted">{{ address }}</p>{% endif %}
   {% if join_code %}<p class="sharejoin">{{ t('share_join_code') }} <b class="code">{{ join_code }}</b></p>{% endif %}
   {% if links|length > 1 %}
   <p class="muted" style="font-size:.85rem">{{ links[1:]|join(' · ') }}</p>
   {% endif %}
+  <button class="ghost sm no-print" type="button" data-copy="{{ links[0] }}/login">{{ t('copy_link') }}</button>
 </section>
 {% else %}
 <section class="card sharepage">

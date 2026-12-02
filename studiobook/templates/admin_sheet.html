@@ -1,0 +1,56 @@
+{% extends "admin_base.html" %}
+{% block body %}
+{% set c = d['class'] %}
+<div class="pagehead no-print">
+  <div><h1>{{ t('signin_sheet') }}</h1><p class="muted">{{ c.title }} &middot; {{ day_label(c.starts_at) }} {{ hhmm(c.starts_at) }}</p></div>
+  <div class="row center">
+    <a class="btn ghost sm" href="{{ url_for('admin_class', class_id=c.id) }}">{{ t('back') }}</a>
+    <button class="sm" type="button" data-print>{{ t('print') }}</button>
+  </div>
+</div>
+
+<div class="card sheet">
+  <div class="sheet-head">
+    <div>
+      <h2 class="sheet-title">{{ studio_name }}</h2>
+      {% if address %}<p class="muted">{{ address }}</p>{% endif %}
+    </div>
+    <div class="sheet-meta">
+      <b>{{ day_label(c.starts_at) }}</b>
+      <span>{{ hhmm(c.starts_at) }} &ndash; {{ ends_at }}</span>
+      <span>{{ t('minutes', n=c.duration_min) }}{% if c.instructor %} &middot; {{ c.instructor }}{% endif %}</span>
+    </div>
+  </div>
+
+  <h3 class="sheet-cls"><span class="dot" style="--c:{{ c.color }}"></span>{{ c.title }}
+    <small class="muted">{{ t('seats', left=c.seats_left, capacity=c.capacity) }}</small></h3>
+
+  <table class="sheet-table">
+    <thead>
+      <tr><th style="width:2.4rem">#</th><th>{{ t('name') }}</th><th style="width:9rem">{{ t('phone') }}</th><th style="width:5rem">{{ t('arrived') }}</th></tr>
+    </thead>
+    <tbody>
+    {% for b in d.bookings %}
+      <tr class="{{ 'is-out' if b.status == 'no_show' }}">
+        <td>{{ loop.index }}</td>
+        <td>{{ b.name }}</td>
+        <td>{{ b.phone or '' }}</td>
+        <td class="tick">{% if b.status == 'attended' %}&#10003;{% elif b.status == 'no_show' %}&times;{% endif %}</td>
+      </tr>
+    {% endfor %}
+    {% for i in range(d.bookings|length + 1, c.capacity + 1) %}
+      <tr class="blank"><td>{{ i }}</td><td></td><td></td><td class="tick"></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if d.waiting %}
+  <div class="sheet-wait">
+    <b>{{ t('waitlist') }}</b>
+    <span>{% for w in d.waiting %}{{ w.name }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</span>
+  </div>
+  {% endif %}
+
+  <p class="sheet-foot muted">{{ t('signin_sheet_hint') }}</p>
+</div>
+{% endblock %}

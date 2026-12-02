@@ -6,10 +6,13 @@
 <h3>{{ t('upcoming') }}</h3>
 {% for b in d.my_bookings %}
 {% set bcode = booking_code(b.booking_id) %}
+{% set h = b.hours_left|round(0, 'floor')|int %}
 <div class="cls-card" style="--c:{{ b.color }}">
   <div class="cls">
     <div class="time">{{ hhmm(b.starts_at) }}<small>{{ day_label(b.starts_at) }}</small></div>
-    <div class="meta"><b>{{ b.title }}</b><small>{{ t('minutes', n=b.duration_min) }}{% if b.instructor %} &middot; {{ b.instructor }}{% endif %}{% if b.promoted_at %} &middot; <span class="pill brand">{{ t('promoted_badge') }}</span>{% endif %}</small></div>
+    <div class="meta"><b>{{ b.title }}</b><small>{{ t('minutes', n=b.duration_min) }}{% if b.instructor %} &middot; {{ b.instructor }}{% endif %}{% if b.promoted_at %} &middot; <span class="pill brand">{{ t('promoted_badge') }}</span>{% endif %}</small>
+      <small class="muted">{% if b.can_cancel %}{% if h >= 48 %}{{ t('cancel_left_days', n=(h // 24)) }}{% else %}{{ t('cancel_left_hours', n=h) }}{% endif %}{% else %}{{ t('cancel_closed') }}{% endif %} &middot; <a href="{{ url_for('member_ics', booking_id=b.booking_id) }}">{{ t('add_to_calendar') }}</a></small>
+    </div>
     {% if b.can_cancel %}
     <form method="post" data-async action="{{ url_for('member_cancel', booking_id=b.booking_id) }}" data-confirm="{{ t('confirm_cancel_booking') }}">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="danger sm">{{ t('cancel') }}</button>

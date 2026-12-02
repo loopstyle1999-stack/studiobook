@@ -1627,3 +1627,55 @@ button.sky-toggle[data-mode="afternoon"], button.sky-toggle[data-mode="night"] {
 .steps li > div { display: flex; flex-direction: column; gap: .4rem; align-items: flex-start; }
 .steps li span { font-size: .92rem; line-height: 1.45; }
 @media (max-width: 640px) { .steps li { gap: .6rem; } }
+
+/* ---- what the next tap will cost, and when the next class is ---- */
+.me-addr { font-size: .85rem; }
+.nextup {
+  display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap;
+  padding: .7rem .9rem; margin: 0 0 .9rem; text-decoration: none; color: inherit;
+  border: var(--rule); border-left: 3px solid var(--brand); border-radius: 4px; background: var(--surface);
+}
+.nextup .nu-k { font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.nextup b { font-family: var(--font-display); font-size: 1rem; }
+.nextup .nu-t { font-size: .85rem; color: var(--muted); }
+.nextup .nu-a { margin-left: auto; color: var(--brand); font-weight: 700; }
+.cls2-pay { font-size: .72rem; color: var(--muted); margin-top: .15rem; }
+.cls2-pay.bad { color: var(--bad); }
+
+/* ---- today's loose ends, straight from the dashboard ---- */
+.todo { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 .9rem; }
+.todo-i {
+  display: flex; align-items: baseline; gap: .4rem; padding: .4rem .75rem;
+  border: var(--rule); border-radius: 999px; background: var(--surface);
+  text-decoration: none; color: inherit;
+}
+.todo-i b { font-family: var(--font-display); color: var(--brand); }
+.todo-i span { font-size: .75rem; color: var(--muted); }
+.todo-i:hover { border-color: var(--brand); }
+
+/* ---- printable sign-in sheet ---- */
+.sheet { max-width: 52rem; }
+.sheet-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start;
+  border-bottom: 2px solid var(--text); padding-bottom: .7rem; }
+.sheet-title { margin: 0; font-size: 1.35rem; border: 0; padding: 0; }
+.sheet-meta { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; font-size: .85rem; }
+.sheet-cls { margin: 1rem 0 .5rem; font-size: 1.05rem; }
+.sheet-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.sheet-table th { text-align: left; font-size: .62rem; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted); border-bottom: 1px solid var(--text); padding: .35rem .4rem; }
+.sheet-table td { padding: .5rem .4rem; border-bottom: 1px solid var(--line); height: 1.9rem; }
+.sheet-table tr.is-out td { opacity: .45; text-decoration: line-through; }
+.sheet-table .tick { text-align: center; font-size: 1.1rem; }
+.sheet-wait { margin-top: .9rem; font-size: .85rem; display: flex; gap: .5rem; }
+.sheet-foot { margin-top: 1rem; font-size: .72rem; }
+@media print { .sheet { border: none; box-shadow: none; padding: 0; } }
+
+/* ---- 404 / 500 ---- */
+.errpage { text-align: center; }
+.err-code {
+  font-family: var(--font-display); font-size: 3.2rem; line-height: 1;
+  margin: 0 0 .4rem; color: var(--brand); letter-spacing: -.02em;
+}
+
+/* a form that is already posting should look like it */
+form.is-busy button { opacity: .55; }

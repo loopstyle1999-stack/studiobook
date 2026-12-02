@@ -1,11 +1,37 @@
 """Pages for members: log in, browse the schedule, book and cancel, see plans. Works as an installable web app."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
-from flask import flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from .i18n import translate
 from .web import current_lang, flash_result, redirect_back, to_int
+
+
+def _ics_text(value):
+    """Escape a calendar field: commas, semicolons and newlines end the line early."""
+    return (str(value or "").replace("\\", "\\\\").replace(",", "\\,")
+            .replace(";", "\\;").replace("\n", "\\n"))
+
+
+def _ics(booking, studio_name, address, lang):
+    """A one-event calendar file, so a booking can land in the phone's calendar."""
+    start = datetime.strptime(booking["starts_at"], "%Y-%m-%d %H:%M")
+    end = start + timedelta(minutes=int(booking["duration_min"] or 60))
+    stamp = "%Y%m%dT%H%M%S"
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StudioBook//EN", "CALSCALE:GREGORIAN",
+        "BEGIN:VEVENT",
+        f"UID:booking-{booking['id']}@studiobook",
+        f"DTSTAMP:{datetime.now(timezone.utc).strftime(stamp)}Z",
+        f"DTSTART:{start.strftime(stamp)}",
+        f"DTEND:{end.strftime(stamp)}",
+        f"SUMMARY:{_ics_text(booking['title'])}",
+        f"LOCATION:{_ics_text(address or studio_name)}",
+        f"DESCRIPTION:{_ics_text(studio_name + (' · ' + booking['instructor'] if booking['instructor'] else ''))}",
+        "END:VEVENT", "END:VCALENDAR",
+    ]
+    return "\r\n".join(lines) + "\r\n"
 
 
 def register(app, studio, set_user_password=None):
@@ -144,6 +170,16 @@ def register(app, studio, set_user_password=None):
         # paint the unread ones, then clear the badge — opening the list counts as reading it
         studio.mark_notices_read(member_id)
         return render_template("me_notices.html", items=items, tab="account")
+
+    @app.get("/me/booking/<int:booking_id>.ics")
+    @member_page
+    def member_ics(member_id, booking_id):
+        booking = studio.booking_calendar(booking_id, member_id)
+        if booking is None:
+            abort(404)
+        body = _ics(booking, studio.studio_name(), studio.setting("studio_address", ""), current_lang())
+        return Response(body, mimetype="text/calendar; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename=class-{booking_id}.ics"})
 
     @app.post("/me/book")
     @member_page

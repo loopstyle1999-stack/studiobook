@@ -107,6 +107,20 @@ CREATE TABLE IF NOT EXISTS instructors (
 );
 """
 
+# Indexes are created after NEW_COLUMNS has run: a few of them cover columns that
+# older databases only get through ALTER TABLE, and indexing a missing column
+# fails the whole script.
+INDEXES = """
+CREATE INDEX IF NOT EXISTS idx_bookings_class ON bookings (class_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_member ON bookings (member_id);
+CREATE INDEX IF NOT EXISTS idx_waitlist_class ON waitlist (class_id);
+CREATE INDEX IF NOT EXISTS idx_credit_log_member ON credit_log (member_id);
+CREATE INDEX IF NOT EXISTS idx_classes_starts ON classes (starts_at);
+CREATE INDEX IF NOT EXISTS idx_classes_series ON classes (series_id);
+CREATE INDEX IF NOT EXISTS idx_purchases_member ON purchases (member_id);
+CREATE INDEX IF NOT EXISTS idx_notices_member ON notices (member_id, read_at);
+"""
+
 # Columns added after v0.2. Databases created by older versions are upgraded in place.
 NEW_COLUMNS = {
     "audit_log": {
@@ -146,6 +160,7 @@ def connect(path: str) -> sqlite3.Connection:
         for column, ddl in columns.items():
             if column not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    conn.executescript(INDEXES)
     # Early versions accepted "2026-12-01T09:00"; store one format so dates sort correctly.
     conn.execute("UPDATE classes SET starts_at = replace(starts_at, 'T', ' ') WHERE starts_at LIKE '%T%'")
     migrate_credits(conn)

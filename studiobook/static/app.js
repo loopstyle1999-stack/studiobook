@@ -4,6 +4,18 @@ document.addEventListener("submit", function (event) {
   if (message && !window.confirm(message)) { event.preventDefault(); }
 });
 
+// One tap, one booking: a slow phone connection invites a second tap, and the
+// second POST would either double-book or bounce off the unique index.
+// The button is not disabled on purpose — its name/value is part of the payload.
+document.addEventListener("submit", function (event) {
+  var form = event.target;
+  if (event.defaultPrevented) { return; }
+  if (form.dataset.busy) { event.preventDefault(); return; }
+  form.dataset.busy = "1";
+  form.classList.add("is-busy");
+  setTimeout(function () { form.dataset.busy = ""; form.classList.remove("is-busy"); }, 2000);
+});
+
 document.querySelectorAll("[data-toggle]").forEach(function (box) {
   var target = document.getElementById(box.getAttribute("data-toggle"));
   function sync() { if (target) { target.hidden = !box.checked; } }
@@ -20,8 +32,50 @@ document.addEventListener("click", function (event) {
   }
   if (event.target.closest("[data-close]")) { var d = event.target.closest("dialog"); if (d) { d.close(); } return; }
   if (event.target.closest("[data-print]")) { window.print(); return; }
+  var copier = event.target.closest("[data-copy]");
+  if (copier) { copyText(copier); return; }
   if (event.target.tagName === "DIALOG") { event.target.close(); }
 });
+
+// Copy a value next to a button (the LAN address), with a fallback for browsers
+// that refuse the clipboard API outside a secure context.
+function copyText(button) {
+  var text = button.getAttribute("data-copy");
+  var old = button.textContent;
+  var done = function () {
+    button.textContent = "✓";
+    setTimeout(function () { button.textContent = old; }, 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () {});
+    return;
+  }
+  var area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try { document.execCommand("copy"); done(); } catch (e) {}
+  area.remove();
+}
+
+// Remember the last e-mail typed on a sign-in or sign-up form: same laptop,
+// same owner, and typing it on a phone keyboard every morning is a chore.
+(function () {
+  var form = document.querySelector(".login form");
+  if (!form) { return; }
+  var email = form.querySelector('input[name="email"]');
+  if (!email) { return; }
+  try {
+    var saved = localStorage.getItem("last_email");
+    if (saved && !email.value) { email.value = saved; }
+  } catch (e) {}
+  form.addEventListener("submit", function () {
+    try { if (email.value) { localStorage.setItem("last_email", email.value); } } catch (e) {}
+  });
+})();
 
 // Class form: picking a class type fills in its usual length and capacity.
 document.querySelectorAll("select[data-type-select]").forEach(function (select) {

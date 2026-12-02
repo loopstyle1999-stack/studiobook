@@ -3,27 +3,38 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.8 — a double-click desktop start, one-Wi-Fi sharing with a scannable
-QR code, and the rounded type, three skies and water-tank plan cards from 0.7.
+**Status:** v0.9 — a double-click desktop start, one-Wi-Fi sharing with a scannable
+QR code, and a front desk that no longer has to guess.
 
-## What's new in 0.8
+## What's new in 0.9
 
-- **It behaves like a program.** Double-clicking **`开始使用.bat`** installs, creates the
-  desktop icon, and opens StudioBook in its own window (Edge/Chrome app mode: no tabs, no
-  address bar). A second double-click re-opens the running copy instead of starting
-  another server, and a busy port rolls over to the next free one automatically.
-- **First run is a straight line.** With no teacher account yet, the sign-in page skips
-  its own form and asks for the studio name, e-mail and password. That form claims the
-  empty institution the app seeds on install, so day one has one studio, not two. The
-  brand-new dashboard then shows a three-step checklist — class types, schedule, QR code
-  — that disappears once the first class exists.
-- **`make-shortcut.bat`** puts a StudioBook icon on the desktop, so it starts like any
-  other app.
-- **Sharing on one Wi-Fi is a real feature, not a printed URL.** `start-lan.bat` asks
-  Windows once for firewall permission, then Settings → *LAN sharing* shows the address
-  as a **scannable QR code** plus the class code, with a printable full-screen version
-  for the front desk.
-- **`segno`** is the only new dependency, for real QR codes (the old badge was decorative).
+Everything here came from watching how the mature booking tools handle the two
+moments that actually hurt: *deciding to book* and *opening the door*.
+
+- **The coach cannot be in two rooms.** Adding, editing or repeating a class is
+  refused when that coach already teaches something that overlaps, and the message
+  names the class and time instead of a generic error.
+- **Copy last week.** The timetable is the same most weeks; one link under the week
+  date repeats it, skipping anything that already exists or clashes. Running it
+  twice changes nothing.
+- **Know what a tap costs.** Each class card shows which pack the booking would
+  spend and how many are left ("Uses 10-class card · 3 left"), and the button is
+  disabled with a reason when there is nothing to spend.
+- **Cancellation is a countdown, not a surprise.** "Can cancel for 16 more hours"
+  sits under every booking, and says so plainly once the window has closed.
+- **Add to calendar.** Every booking downloads a one-event `.ics`, with the studio
+  address as the location.
+- **Next class, at the top.** The student home opens with "Next class · today 18:30".
+- **The dashboard counts loose ends**: classes that started and still need marking,
+  people waiting, packs expiring today — each one a link.
+- **A printable sign-in sheet** per class: name, phone, a tick column, blank rows up
+  to capacity, and the waitlist at the bottom.
+- **An address setting** that flows to the student page, the calendar file and the
+  share page.
+- **404 and 500 pages that look like the app**, plus eight indexes so a studio with
+  seasons of history still opens the week view instantly.
+
+0.8 brought the desktop start (`开始使用.bat`) and LAN sharing with a QR code.
 
 ## What it does
 
@@ -165,9 +176,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-130 tests: core booking rules, credits and waitlists, web flows, multi-institution
+151 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
-the launcher/QR sharing helpers, and the first-run flow.
+the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
+calendar files and translation completeness.
 
 ## Not included
 

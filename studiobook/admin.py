@@ -95,6 +95,19 @@ def register(app, studio, password_ok, admin_enabled):
             instructors=studio.list_instructors(active_only=True), type_id=type_id, instructor=instructor,
             now=now.strftime("%Y-%m-%d %H:%M"), now_top=now_top)
 
+    @app.post("/admin/schedule/copy-week")
+    @admin_page
+    def admin_copy_week():
+        week = request.form.get("week") or studio.today().isoformat()
+        result = studio.copy_week(week)
+        payload, status = result
+        if status < 400:
+            flash(translate(current_lang(), "copied_week", n=payload["created"], skipped=payload["skipped"]),
+                  "ok" if payload["created"] else "error")
+        else:
+            flash_result(result, "copied_week", n=0, skipped=0)
+        return redirect(url_for("admin_schedule", week=week))
+
     @app.post("/admin/classes")
     @admin_page
     def admin_add_class():
@@ -121,6 +134,19 @@ def register(app, studio, password_ok, admin_enabled):
         return render_template("admin_class.html", d=detail, members=studio.list_members(),
                                types=studio.list_types(active_only=True),
                                instructors=studio.list_instructors(active_only=True), page="schedule")
+
+    @app.get("/admin/classes/<int:class_id>/sheet")
+    @admin_page
+    def admin_class_sheet(class_id):
+        """A printable sign-in sheet: the front desk ticks names off on paper."""
+        detail = studio.class_detail(class_id)
+        if detail is None:
+            abort(404)
+        start = detail["class"]["starts_at"]
+        minutes = int(start[11:13]) * 60 + int(start[14:16]) + int(detail["class"]["duration_min"] or 60)
+        ends_at = f"{(minutes // 60) % 24:02d}:{minutes % 60:02d}"
+        return render_template("admin_sheet.html", d=detail, ends_at=ends_at,
+                               address=studio.setting("studio_address", ""), page="schedule")
 
     @app.post("/admin/classes/<int:class_id>/edit")
     @admin_page
@@ -270,7 +296,8 @@ def register(app, studio, password_ok, admin_enabled):
     @admin_page
     def admin_share():
         """A big, printable QR code for the front desk: 'scan this to book a class'."""
-        return render_template("admin_share.html", page="settings")
+        return render_template("admin_share.html", page="settings",
+                               address=studio.setting("studio_address", ""))
 
     @app.get("/admin/audit")
     @admin_page
@@ -448,7 +475,9 @@ def register(app, studio, password_ok, admin_enabled):
         if request.method == "POST":
             f = request.form
             flash_result(studio.save_settings(f.get("studio_name", ""), to_int(f.get("cutoff")),
-                                              to_int(f.get("window_days")), f.get("currency", "")), "settings_saved")
+                                              to_int(f.get("window_days")), f.get("currency", ""),
+                                              f.get("address", "")), "settings_saved")
             return redirect(url_for("admin_settings"))
         return render_template("admin_settings.html", cutoff=studio.cutoff_hours(), window_days=studio.window_days(),
-                               name=studio.setting("studio_name", ""), page="settings")
+                               name=studio.setting("studio_name", ""),
+                               address=studio.setting("studio_address", ""), page="settings")

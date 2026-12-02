@@ -1,7 +1,7 @@
 # 交接文档 · studiobook
 
 > 写给下一位接手的人（或 AI）。目标：**30 分钟内能跑起来、看懂结构、知道哪里不能碰**。
-> 最后更新：2026-12-02
+> 最后更新：2026-12-03
 
 ---
 
@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：130 个，全部通过（`python -m pytest -q`，约 35 秒）
+- 测试：151 个，全部通过（`python -m pytest -q`，约 45 秒）
 
 ---
 
@@ -445,6 +445,45 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 **新增文件**：`studiobook/desktop.py`、`studiobook/netinfo.py`、`templates/admin_share.html`、`static/icon.ico`、`开始使用.bat`、`allow-lan.bat`、`make-shortcut.bat`、`快速开始.md`（给老板看的中文三步上手）、`tests/test_share.py`、`tests/test_onboarding.py`。
 
 测试 115 → **130**（`test_share.py`：地址过滤与排序、端口探活、`/healthz`、本机/LAN 两种设置页、`/admin/share` 需登录；`test_onboarding.py`：首登跳转、空机构复用、第二家机构仍新建、清单出现与消失）。
+
+---
+
+## 12e. 2026-12-03 凌晨：照着成熟预约工具补的两个时刻（v0.9.0）
+
+思路：学员「决定要不要点」和前台「开门对名单」这两个时刻最容易出错，其他都是锦上添花。
+测试 130 → **151**。
+
+**排课防错**
+
+- `core._conflict(starts_at, duration, instructor, exclude_id)`：同一天、同教练（`lower(trim())`），
+  区间 `[start, end)` 相交才算冲突；**背靠背不算**（前一节 09:00–10:00，后一节 10:00 开始）。
+- 三个入口都接：`add_class`、`add_series`（先算完所有日期再插，避免插一半）、`update_class`（`exclude_id` 排除自己）。
+  错误码 `e_conflict`，带 `coach/title/when` 三个占位符，提示里能直接看到撞的是哪节课。
+- `core.copy_week(week)`：复制「上一周」到给定周，重复的（同时间+同标题+同教练）和冲突的都跳过，
+  返回 `{created, skipped}`，**跑两次不会翻倍**。按钮放在课表页日期下方，用 `.linky` 文字按钮，
+  不要塞进右上工具栏——那里已经有 2 个下拉 + 翻周 + 打印 + 新增，1360px 下会挤出横向滚动。
+
+**学员端：点之前就知道代价**
+
+- `core.preview_charge(member_id, day)` 复用 `_pick_purchase`（会员优先，其次最快到期的包），
+  `portal()` 里按「天」缓存一次，课程卡显示「扣「10次卡」· 剩 3 次」；没课时按钮 `disabled` + 提示。
+- `portal()` 给课程和预约都加了 `hours_left`，我的预约显示「还可取消 · 剩 16 小时」/「剩 2 天」/「已过取消时间」。
+- `next_class`：首页顶部「下一节 · 今天 18:30」横条，点进我的预约。
+- `/me/booking/<id>.ics`：单事件日历。**故意用浮动本地时间**（不写 TZID），手机和桌面日历都能直接认；
+  `LOCATION` 用新增的 `studio_address` 设置。别人家的 booking id 返回 404（`booking_calendar` 带 member_id 校验）。
+
+**前台与工程**
+
+- 仪表盘 `pending_checkin`（已开始、还有 `booked` 的课）/`waiting_today`/`expiring_today` 三个数字，
+  做成胶囊链接；都为 0 时整行不渲染。
+- `/admin/classes/<id>/sheet`：签到表，姓名/电话/勾选列，空行补到容量，底部候补名单。`class_detail` 因此多取了 `m.phone`。
+- 8 个索引。**坑**：索引必须放在 `NEW_COLUMNS` 的 `ALTER TABLE` **之后**（`db.INDEXES` + `executescript`），
+  放进 `TABLES` 会因为 `classes.series_id` 还不存在而让所有新库建表失败（一次 122 个测试全红）。
+- `error.html` + 404/500 handler。
+- 前端：`data-copy`（分享页复制地址）、登录记住上次邮箱、`form.is-busy` 防重复提交。
+  **坑**：防重复必须在 `data-async` 的 submit handler **之前**注册，否则第二次点击已经发出请求；
+  也**不能**在提交时 `disabled` 按钮——按钮的 `name/value`（`do=book`）会从 payload 里消失。
+- i18n 新增 28 个键，并加了「占位符三语一致」和「没有空值」两个测试（`tests/test_improvements.py`）。
 
 ---
 

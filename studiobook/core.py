@@ -300,7 +300,7 @@ class Studio:
     def currency(self):
         return self.setting("currency", "$")
 
-    def save_settings(self, studio_name, cutoff, window_days=None, currency=None):
+    def save_settings(self, studio_name, cutoff, window_days=None, currency=None, address=None):
         window_days = self.window_days() if window_days is None else window_days
         if not is_int(cutoff) or not 0 <= cutoff <= 168:
             return err("cancel cutoff must be between 0 and 168 hours", 400, "e_cutoff")
@@ -308,7 +308,9 @@ class Studio:
             return err("booking window must be between 1 and 365 days", 400, "e_window_setting")
         values = (("studio_name", (studio_name or "").strip()[:60]), ("cancel_cutoff_hours", str(cutoff)),
                   ("booking_window_days", str(window_days)),
-                  ("currency", (self.currency() if currency is None else currency).strip()[:6]))
+                  ("currency", (self.currency() if currency is None else currency).strip()[:6]),
+                  ("studio_address", (self.setting("studio_address", "") if address is None
+                                      else address).strip()[:120]))
         with self.lock:
             for key, value in values:
                 self.db.execute(
@@ -363,6 +365,17 @@ class Studio:
         if purchase["kind"] != "unlimited":
             self.db.execute("UPDATE purchases SET credits_left = credits_left - 1 WHERE id = ?", (purchase["id"],))
         return purchase
+
+    def preview_charge(self, member_id, day):
+        """What a booking on `day` would spend, without spending anything.
+
+        Same rule as _charge: memberships first, then the pack that expires soonest.
+        """
+        purchase = self._pick_purchase(member_id, day)
+        if purchase is None:
+            return None
+        return {"name": purchase["name"] or "", "kind": purchase["kind"],
+                "credits_left": purchase["credits_left"], "expires_on": purchase["expires_on"] or ""}
 
     def _refund(self, member_id, purchase_id, reason):
         purchase = self.db.execute("SELECT * FROM purchases WHERE id = ?", (purchase_id,)).fetchone() if purchase_id else None
@@ -666,6 +679,32 @@ class Studio:
                 return title or t["name"], capacity or t["capacity"], duration or t["duration_min"]
         return title, capacity, duration
 
+    def _conflict(self, starts_at, duration, instructor, exclude_id=None):
+        """A class this coach already teaches that overlaps, or None.
+
+        Two classes in different rooms can run at the same time, but one person
+        cannot be in two places — that is the mistake worth catching, because it
+        only shows up when students arrive.
+        """
+        coach = (instructor or "").strip()
+        start = parse_dt(starts_at)
+        if not coach or start is None:
+            return None
+        end = start + timedelta(minutes=int(duration or 60))
+        rows = self.rows(
+            "SELECT id, title, starts_at, duration_min FROM classes "
+            "WHERE substr(starts_at, 1, 10) = ? AND lower(trim(instructor)) = ?",
+            (start.strftime("%Y-%m-%d"), coach.lower()))
+        for row in rows:
+            if exclude_id and row["id"] == exclude_id:
+                continue
+            other = parse_dt(row["starts_at"])
+            if other is None:
+                continue
+            if other < end and start < other + timedelta(minutes=int(row["duration_min"] or 60)):
+                return row
+        return None
+
     def add_class(self, title, starts_at, capacity, duration=60, instructor="", type_id=None):
         title = title.strip() if isinstance(title, str) else title
         title, capacity, duration = self._type_defaults(type_id, title, capacity, duration)
@@ -673,6 +712,11 @@ class Studio:
         if start is None or self._class_problem(title, capacity, duration):
             return err("title, a valid starts_at (YYYY-MM-DD HH:MM) and a positive integer capacity are required",
                        400, "e_class_invalid")
+        clash = self._conflict(start.strftime(FMT), duration, instructor)
+        if clash:
+            return err(f"{instructor} already teaches {clash['title']} at {clash['starts_at'][5:16]}",
+                       409, "e_conflict", coach=(instructor or "").strip(),
+                       title=clash["title"], when=clash["starts_at"][5:16])
         with self.lock:
             cur = self.db.execute(
                 "INSERT INTO classes (title, starts_at, capacity, duration_min, instructor, type_id) VALUES (?, ?, ?, ?, ?, ?)",
@@ -693,6 +737,12 @@ class Studio:
         if not days or not is_int(weeks) or not 1 <= weeks <= 52:
             return err("pick at least one weekday and 1 to 52 weeks", 400, "e_series_invalid")
         dates = [start + timedelta(days=i) for i in range(weeks * 7) if (start + timedelta(days=i)).weekday() in days]
+        for d in dates:
+            clash = self._conflict(d.strftime(FMT), duration, instructor)
+            if clash:
+                return err(f"{instructor} already teaches {clash['title']} at {clash['starts_at'][5:16]}",
+                           409, "e_conflict", coach=(instructor or "").strip(),
+                           title=clash["title"], when=clash["starts_at"][5:16])
         with self.lock:
             series_id = self.db.execute("SELECT COALESCE(MAX(series_id), 0) + 1 FROM classes").fetchone()[0]
             for d in dates:
@@ -701,6 +751,43 @@ class Studio:
                     (title, d.strftime(FMT), capacity, duration, str(instructor or "").strip(), series_id, type_id or None))
             self.db.commit()
         return {"series_id": series_id, "created": len(dates)}, 201
+
+    def copy_week(self, week_start):
+        """Repeat last week's timetable on the given week, skipping what is already there.
+
+        Studios run the same timetable most weeks; rebuilding it by hand is the
+        single most tedious job in the admin. Duplicates and coach clashes are
+        skipped rather than inserted, so running it twice is harmless.
+        """
+        start = parse_dt(f"{str(week_start)[:10]} 00:00")
+        if start is None:
+            return err("pick a week first", 400, "e_week")
+        monday = start - timedelta(days=start.weekday())
+        source = monday - timedelta(days=7)
+        rows = self.rows("SELECT * FROM classes WHERE starts_at >= ? AND starts_at < ? ORDER BY starts_at",
+                         (source.strftime(FMT), monday.strftime(FMT)))
+        created = skipped = 0
+        with self.lock:
+            for row in rows:
+                target = parse_dt(row["starts_at"]) + timedelta(days=7)
+                when = target.strftime(FMT)
+                if self.db.execute(
+                        "SELECT 1 FROM classes WHERE starts_at = ? AND title = ? AND trim(instructor) = ?",
+                        (when, row["title"], (row["instructor"] or "").strip())).fetchone():
+                    skipped += 1
+                    continue
+                if self._conflict(when, row["duration_min"], row["instructor"]):
+                    skipped += 1
+                    continue
+                self.db.execute(
+                    "INSERT INTO classes (title, starts_at, capacity, duration_min, instructor, type_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (row["title"], when, row["capacity"], row["duration_min"], row["instructor"], row["type_id"]))
+                created += 1
+            self.db.commit()
+        if created:
+            self.audit("class_copy_week", f"week {monday.isoformat()}", f"copied {created}, skipped {skipped}")
+        return {"created": created, "skipped": skipped, "week": monday.isoformat()}, 200
 
     def cancel_class(self, class_id):
         """Cancel a whole class: every booked member gets their credit back."""
@@ -753,6 +840,11 @@ class Studio:
             taken = self._taken(class_id)
             if new_cap < taken:
                 return err(f"{taken} people are already booked into this class", 400, "e_capacity_below_booked")
+            clash = self._conflict(found["starts_at"], new_dur, new_inst, exclude_id=class_id)
+            if clash:
+                return err(f"{new_inst} already teaches {clash['title']} at {clash['starts_at'][5:16]}",
+                           409, "e_conflict", coach=new_inst, title=clash["title"],
+                           when=clash["starts_at"][5:16])
 
             self.db.execute(
                 "UPDATE classes SET title = ?, capacity = ?, duration_min = ?, instructor = ?, type_id = ? WHERE id = ?",
@@ -800,6 +892,15 @@ class Studio:
             c["color"] = c["color"] or DEFAULT_COLOR
         return classes
 
+    def booking_calendar(self, booking_id, member_id=None):
+        """One booking with just enough class detail to put it in a phone calendar."""
+        row = self.row(
+            """SELECT b.id, b.member_id, c.title, c.starts_at, c.duration_min, c.instructor
+               FROM bookings b JOIN classes c ON c.id = b.class_id WHERE b.id = ?""", (booking_id,))
+        if row is None or (member_id is not None and row["member_id"] != member_id):
+            return None
+        return row
+
     def class_detail(self, class_id):
         found = self.row(CLASS_SELECT + " WHERE c.id = ?", (class_id,))
         if found is None:
@@ -808,7 +909,7 @@ class Studio:
         found["color"] = found["color"] or DEFAULT_COLOR
         found["started"] = self._started(found)
         bookings = self.rows(
-            """SELECT b.id, b.status, b.member_id, m.name, m.email FROM bookings b
+            """SELECT b.id, b.status, b.member_id, m.name, m.email, m.phone FROM bookings b
                JOIN members m ON m.id = b.member_id WHERE b.class_id = ? ORDER BY b.id""", (class_id,))
         balances = self.balances(found["starts_at"][:10])
         waiting = self.waitlist_for_class(class_id)
@@ -973,9 +1074,23 @@ class Studio:
         month = today.strftime("%Y-%m")
         members = self.list_members()
         soon = (today + timedelta(days=7)).isoformat()
+        stamp = self.now().strftime(FMT)
+        pending = self.row(
+            """SELECT COUNT(DISTINCT c.id) AS n FROM classes c JOIN bookings b ON b.class_id = c.id
+               WHERE substr(c.starts_at, 1, 10) = ? AND c.starts_at <= ? AND b.status = 'booked'""",
+            (today.isoformat(), stamp))["n"]
+        expiring_today = self.row(
+            """SELECT COUNT(*) AS n FROM purchases WHERE status = 'active' AND kind != 'unlimited'
+               AND expires_on = ? AND credits_left > 0""", (today.isoformat(),))["n"]
+        waiting_today = self.row(
+            """SELECT COUNT(*) AS n FROM waitlist w JOIN classes c ON c.id = w.class_id
+               WHERE substr(c.starts_at, 1, 10) = ?""", (today.isoformat(),))["n"]
         return {
             "today": today,
             "class_total": self.row("SELECT COUNT(*) AS n FROM classes")["n"],
+            "pending_checkin": pending,
+            "expiring_today": expiring_today,
+            "waiting_today": waiting_today,
             "today_classes": today_classes,
             "today_bookings": sum(c["booked"] for c in today_classes),
             "week_classes": len(week),
@@ -1017,11 +1132,19 @@ class Studio:
         waiting_pos = {r["class_id"]: (r["pos"], r["total"]) for r in waiting_rows}
         cutoff = self.cutoff_hours()
         upcoming = self.list_classes(now.strftime(FMT), (now + timedelta(days=days)).strftime(FMT))
+        charge_by_day = {}
         for c in upcoming:
             c["my_booking"] = mine.get(c["id"])
             c["my_waitlist"] = waiting.get(c["id"])
             c["wait_pos"], c["wait_total"] = waiting_pos.get(c["id"], (None, None))
-            c["can_cancel"] = (parse_dt(c["starts_at"]) - now).total_seconds() / 3600 >= cutoff
+            hours = (parse_dt(c["starts_at"]) - now).total_seconds() / 3600
+            c["hours_left"] = round(hours, 1)
+            c["can_cancel"] = hours >= cutoff
+            # what this booking would spend: shown before the button, not after
+            day = c["starts_at"][:10]
+            if day not in charge_by_day:
+                charge_by_day[day] = self.preview_charge(member_id, day)
+            c["pay_with"] = charge_by_day[day]
         history = self.rows(
             """SELECT b.status, c.title, c.starts_at FROM bookings b JOIN classes c ON c.id = b.class_id
                WHERE b.member_id = ? AND c.starts_at < ? ORDER BY c.starts_at DESC LIMIT 20""",
@@ -1032,8 +1155,16 @@ class Studio:
                FROM bookings b JOIN classes c ON c.id = b.class_id LEFT JOIN class_types t ON t.id = c.type_id
                WHERE b.member_id = ? AND c.starts_at >= ? ORDER BY c.starts_at""", (member_id, now.strftime(FMT)))
         for b in my_bookings:
-            b["can_cancel"] = (parse_dt(b["starts_at"]) - now).total_seconds() / 3600 >= cutoff
+            hours = (parse_dt(b["starts_at"]) - now).total_seconds() / 3600
+            b["hours_left"] = round(hours, 1)
+            b["can_cancel"] = hours >= cutoff
             b["color"] = b["color"] or DEFAULT_COLOR
+        # the one thing a member opens the app for: when is my next class
+        next_class = None
+        if my_bookings:
+            first = my_bookings[0]
+            next_class = dict(first)
+            next_class["is_today"] = first["starts_at"][:10] == now.strftime("%Y-%m-%d")
         promotions = self.rows(
             """SELECT b.id AS booking_id, b.promoted_at, c.id AS class_id, c.title, c.starts_at
                FROM bookings b JOIN classes c ON c.id = b.class_id
@@ -1060,6 +1191,8 @@ class Studio:
                 "history": history, "log": log, "cutoff": cutoff, "window_days": self.window_days(),
                 "plans": plans, "types": self.list_types(active_only=True),
                 "stats": self.attendance_stats(member_id),
+                "address": self.setting("studio_address", ""),
+                "next_class": next_class,
                 "expiring": [p for p in plans if p["expiring_soon"]]}
 
     def attendance_stats(self, member_id):

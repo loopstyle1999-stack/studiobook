@@ -4,9 +4,18 @@
 <div class="me-head">
   <h1>{{ t('hello', name=d.member.name) }}</h1>
   <p class="muted">{% if d.cutoff %}{{ t('cancel_policy', hours=d.cutoff) }}{% else %}{{ t('cancel_policy_any') }}{% endif %}</p>
+  {% if d.address %}<p class="muted me-addr">{{ d.address }}</p>{% endif %}
 </div>
 
 <div id="schedule" data-swap>
+{% if d.next_class %}
+<a class="nextup" href="{{ url_for('member_bookings') }}">
+  <span class="nu-k">{{ t('next_class') }}</span>
+  <b>{% if d.next_class.is_today %}{{ t('today') }}{% else %}{{ day_label(d.next_class.starts_at) }}{% endif %} {{ hhmm(d.next_class.starts_at) }}</b>
+  <span class="nu-t">{{ d.next_class.title }}{% if d.next_class.instructor %} &middot; {{ d.next_class.instructor }}{% endif %}</span>
+  <span class="nu-a">&rarr;</span>
+</a>
+{% endif %}
 {% for p in d.expiring %}
 <div class="promo-banner warn" role="status">
   <span>{% if p.days_left <= 0 %}{{ t('expiry_today', name=p.name, date=p.expires_on) }}{% else %}{{ t('expiry_banner', name=p.name, days=p.days_left, date=p.expires_on) }}{% endif %}</span>
@@ -91,6 +100,13 @@
         <div class="cls2-cap">
           {% if c.seats_left > 0 %}{{ t('spots_left', n=c.seats_left) }}{% else %}<b class="hot">{{ t('full') }}</b>{% endif %}
         </div>
+        {% if not c.my_booking and not c.my_waitlist %}
+          {% if c.pay_with %}
+          <div class="cls2-pay">{% if c.pay_with.kind == 'unlimited' %}{{ t('pays_membership', name=(c.pay_with.name or t('credits_added_pack'))) }}{% else %}{{ t('pays_with', name=(c.pay_with.name or t('credits_added_pack')), n=c.pay_with.credits_left) }}{% endif %}</div>
+          {% elif c.seats_left > 0 %}
+          <div class="cls2-pay bad">{{ t('no_credits_hint') }}</div>
+          {% endif %}
+        {% endif %}
       </div>
       <div class="cls2-a">
         {% if c.my_booking %}<span class="pill ok">{{ t('s_booked') }}</span>
@@ -100,7 +116,7 @@
         {% else %}
           <form method="post" data-async action="{{ url_for('member_book') }}">
             <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="class_id" value="{{ c.id }}"><input type="hidden" name="next" value="{{ request.full_path }}">
-            {% if c.seats_left > 0 %}<button class="sm" name="do" value="book">{{ t('book') }}</button>
+            {% if c.seats_left > 0 %}{% if c.pay_with %}<button class="sm" name="do" value="book">{{ t('book') }}</button>{% else %}<button class="sm" disabled title="{{ t('no_credits_hint') }}">{{ t('book') }}</button>{% endif %}
             {% else %}<button class="ghost sm" name="do" value="waitlist">{{ t('join_waitlist') }}</button>{% endif %}
           </form>
         {% endif %}
