@@ -8,7 +8,7 @@ Kept dependency-free and outside Flask so it can be tested on its own.
 """
 import os
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
 KEEP_DAYS = 14
 
@@ -69,3 +69,28 @@ def prune(target_dir, code, keep=KEEP_DAYS):
         except OSError:
             pass
     return removed
+
+
+def safety_copy(db_path, target_dir, code, keep=5):
+    """A copy taken right before a restore.
+
+    Kept in its own folder so it never shows up in the daily list: it exists for
+    one reason, which is that the restore was the wrong choice.
+    """
+    folder = _folder(os.path.join(target_dir, "safety"))
+    name = f"{(code or 'studio').strip()}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    path = os.path.join(folder, name)
+    source = sqlite3.connect(db_path)
+    target = sqlite3.connect(path)
+    try:
+        with target:
+            source.backup(target)
+    finally:
+        target.close()
+        source.close()
+    for old in sorted(os.listdir(folder))[keep:]:
+        try:
+            os.unlink(os.path.join(folder, old))
+        except OSError:
+            pass
+    return path

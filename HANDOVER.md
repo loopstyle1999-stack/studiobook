@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：190 个，全部通过（`python -m pytest -q`，约 61 秒）
+- 测试：196 个，全部通过（`python -m pytest -q`，约 64 秒）
 
 ---
 
@@ -584,6 +584,21 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 
 **状态行**：设置页读 `__version__`、`studio.db_size()`（`PRAGMA database_list` 拿路径）、
 webhook 是否配置、`error.log` 最后一条的时间戳。
+
+--- 
+
+## 12i. 2026-12-03 下午：一键恢复（v0.12.0）
+
+备份能下载但不能恢复，等于只做了一半。测试 190 → **196**。
+
+- `core.restore_snapshot(path)`：**不换文件**，用 `source.backup(self.db)` 把快照页写进正在使用的连接，
+  否则进程里那个连接还指着旧 inode，恢复完页面还是老数据。
+- 恢复后必须 `ensure_schema()`：三个月前的快照没有后来加的列/表。为此把 `connect()` 里的建表迁移
+  抽成 `db.ensure_schema(conn)`，connect 和 restore 共用。
+- 恢复前 `backup.safety_copy()` 先存一份当前数据到 `backups/safety/`（保留 5 份，**不混进每日列表**，
+  否则列表里会出现 `before-restore-...` 这种排序怪名字）。
+- 路由 `POST /admin/backup/<name>/restore` 仍然先核对名字属于本机构；恢复写一条 `restore` 审计。
+- 恢复会覆盖「别人刚约的课」，所以按钮用 danger 样式 + 二次确认，确认文案写明「会先另存当前数据」。
 
 --- 
 

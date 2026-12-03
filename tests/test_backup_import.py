@@ -52,6 +52,50 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(backup.snapshots(self.snaps, "ZZZ999"), [])
 
 
+class RestoreTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.db_path = os.path.join(self.folder, "studio.db")
+        self.snaps = os.path.join(self.folder, "backups")
+        self.db = connect(self.db_path)
+        self.studio = Studio(self.db)
+        self.studio.save_settings("Test studio", 6, 21, "¥")
+        self.studio.add_member("Ada", "ada@example.com", 0)
+        self.snapshot = backup.ensure_snapshot(self.db_path, self.snaps, "ABC123")
+
+    def test_a_restore_goes_back_to_what_the_snapshot_held(self):
+        self.studio.add_member("Bo", "bo@example.com", 0)
+        self.assertEqual(len(self.studio.list_members()), 2)
+
+        result, status = self.studio.restore_snapshot(self.snapshot)
+        self.assertEqual(status, 200, result)
+        self.assertEqual([m["email"] for m in self.studio.list_members()], ["ada@example.com"])
+
+    def test_the_restore_is_written_into_the_audit_trail(self):
+        self.studio.restore_snapshot(self.snapshot)
+        row = self.studio.row("SELECT action, detail FROM audit_log ORDER BY id DESC LIMIT 1")
+        self.assertEqual(row["action"], "restore")
+
+    def test_a_safety_copy_sits_aside_from_the_daily_list(self):
+        path = backup.safety_copy(self.db_path, self.snaps, "ABC123")
+        self.assertTrue(os.path.exists(path))
+        self.assertEqual(os.path.dirname(path), os.path.join(self.snaps, "safety"))
+        self.assertEqual(len(backup.snapshots(self.snaps, "ABC123")), 1, "safety copy leaked into the daily list")
+
+    def test_an_old_snapshot_gets_the_new_columns_back(self):
+        old = os.path.join(self.folder, "old.db")
+        raw = connect(old)
+        raw.execute("DROP TABLE notices")
+        raw.execute("ALTER TABLE members DROP COLUMN last_swept")
+        raw.commit()
+        raw.close()
+        self.studio.restore_snapshot(old)
+        columns = {r["name"] for r in self.studio.db.execute("PRAGMA table_info(members)")}
+        self.assertIn("last_swept", columns)
+        self.assertEqual(self.studio.row("SELECT COUNT(*) AS n FROM notices")["n"], 0)
+
+
 class CsvParseTests(unittest.TestCase):
     def test_chinese_headers(self):
         rows, problems = csvimport.parse("姓名,邮箱,电话\n张三,zhang@example.com,13800000000\n")
@@ -115,6 +159,21 @@ class AdminPagesTests(unittest.TestCase):
         name = os.listdir(os.path.join(self.folder, "backups"))[0]
         self.assertEqual(self.client.get(f"/admin/backup/{name}").status_code, 200)
         self.assertEqual(self.client.get("/admin/backup/OTHER-2026-01-01.db").status_code, 404)
+
+    def test_the_restore_button_puts_the_snapshot_back(self):
+        self.client.post("/admin/backup/now", data={"csrf": self.token})
+        name = os.listdir(os.path.join(self.folder, "backups"))[0]
+        self.tenant.add_member("Bo", "bo@example.com", 0)
+        response = self.client.post(f"/admin/backup/{name}/restore", data={"csrf": self.token},
+                                    follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("bo@example.com", [m["email"] for m in self.tenant.list_members()])
+        self.assertTrue(os.path.isdir(os.path.join(self.folder, "backups", "safety")),
+                        "the current data was not kept before restoring")
+
+    def test_restoring_someone_elses_file_is_refused(self):
+        self.assertEqual(self.client.post("/admin/backup/OTHER-2026-01-01.db/restore",
+                                          data={"csrf": self.token}).status_code, 404)
 
     def test_the_status_block_names_the_version(self):
         page = self.client.get("/admin/settings").get_data(as_text=True)

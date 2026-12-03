@@ -3,8 +3,15 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.11 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
-keeps up, money without a merchant account, and a copy of the data from yesterday.
+**Status:** v0.12 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+keeps up, money without a merchant account, and yesterday's data one click away.
+
+## What's new in 0.12
+
+- **Restore is a button now.** Settings lists the daily snapshots with *Download* and
+  *Restore*; restoring keeps a copy of the current data first, so choosing the wrong day
+  is itself undoable. Old snapshots are migrated on the way back in.
+- The first-run question "what happens if I break something?" finally has a short answer.
 
 ## What's new in 0.11
 
@@ -209,10 +216,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-190 tests: core booking rules, credits and waitlists, web flows, multi-institution
+196 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots and CSV import.
+calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, and CSV import.
 
 ## When something goes wrong
 

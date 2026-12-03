@@ -1,6 +1,6 @@
 [project]
 name = "studiobook"
-version = "0.11.0"
+version = "0.12.0"
 description = "Self-hosted booking and membership management for small studios (yoga, pilates, dance, training)."
 readme = "README.md"
 license = "MIT"

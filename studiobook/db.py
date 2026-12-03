@@ -165,10 +165,12 @@ NEW_COLUMNS = {
 }
 
 
-def connect(path: str) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+def ensure_schema(conn: sqlite3.Connection) -> sqlite3.Connection:
+    """Bring any database up to the current shape. Safe to run twice.
+
+    Called on connect, and again after restoring an older snapshot: a backup
+    from three months ago is missing the columns added since.
+    """
     conn.executescript(TABLES)
     for table, columns in NEW_COLUMNS.items():
         existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
@@ -183,6 +185,13 @@ def connect(path: str) -> sqlite3.Connection:
     conn.execute("UPDATE purchases SET name = '' WHERE name = 'Credits added'")
     conn.commit()
     return conn
+
+
+def connect(path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return ensure_schema(conn)
 
 
 def migrate_credits(conn):

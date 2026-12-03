@@ -643,6 +643,28 @@ class Studio:
         return self.rows("SELECT * FROM payment_requests WHERE member_id = ? ORDER BY id DESC LIMIT 10",
                          (member_id,))
 
+    def restore_snapshot(self, path):
+        """Put a snapshot back into the live database.
+
+        Copies page by page through SQLite's own API instead of swapping the file,
+        so the connection the app is already using stays valid. The caller is
+        responsible for taking a safety copy first.
+        """
+        from .db import ensure_schema
+
+        if not os.path.exists(path):
+            return err("snapshot not found", 404, "e_not_found")
+        with self.lock:
+            source = sqlite3.connect(path)
+            try:
+                source.backup(self.db)
+            finally:
+                source.close()
+            # an old snapshot is missing whatever columns were added since
+            ensure_schema(self.db)
+        self.audit("restore", "database", os.path.basename(path))
+        return {"restored": os.path.basename(path)}, 200
+
     def db_size(self):
         """Bytes on disk, for the status line in Settings."""
         found = self.row("PRAGMA database_list")

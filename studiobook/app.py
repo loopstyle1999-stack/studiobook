@@ -28,7 +28,7 @@ from .core import Studio
 from .db import connect
 from .i18n import LABELS, translate
 from .registry import Registry, registry_path, seed_from_single_tenant
-from .web import current_lang
+from .web import current_lang, flash_result
 
 
 class StudioProxy:
@@ -581,6 +581,24 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
         if name not in allowed:
             abort(404)
         return send_from_directory(snapshot_folder(), name, as_attachment=True)
+
+    @app.post("/admin/backup/<name>/restore")
+    def admin_backup_restore(name):
+        """Replace this institution's data with one of its snapshots."""
+        if not session.get("admin"):
+            return redirect(url_for("login", role="teacher"))
+        group = my_group()
+        if group is None:
+            abort(404)
+        folder = snapshot_folder()
+        allowed = {item["name"] for item in backup.snapshots(folder, group["join_code"])}
+        if name not in allowed:
+            abort(404)
+        # keep what is there now: the restore itself can be the mistake
+        backup.safety_copy(registry.tenant_path(group), folder, group["join_code"])
+        result = app.config["STUDIO"].restore_snapshot(os.path.join(folder, name))
+        flash_result(result, "restored_ok", day=name[len(group["join_code"]) + 1:-3])
+        return redirect(url_for("admin_settings"))
 
     @app.post("/admin/team")
     def admin_team_add():
