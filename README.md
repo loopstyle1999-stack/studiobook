@@ -3,6 +3,8 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
+> 中文完整流程（从下载到学员约课）：[`docs/使用手册.md`](docs/使用手册.md)
+
 **Status:** v0.12 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
 keeps up, money without a merchant account, and yesterday's data one click away.
 
