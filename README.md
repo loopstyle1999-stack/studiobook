@@ -196,10 +196,22 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-172 tests: core booking rules, credits and waitlists, web flows, multi-institution
+173 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
 calendar files, translation completeness, the payment QR flow and webhook delivery.
+
+## When something goes wrong
+
+A 500 page means the server hit an error. It writes the full traceback to **`error.log`**
+next to `studiobook.db` and says so on the page — send that file along with what you
+clicked, instead of a screenshot of the error.
+
+The usual cause of "this page worked yesterday" is **an old copy still running**: after
+`git pull` the templates on disk are new, while a window opened before the update is still
+serving the old code, and the two no longer match. Close the black window and start
+StudioBook again. `http://127.0.0.1:5000/healthz` reports the version a running copy is on,
+and the launcher warns when the copy it finds is older than the folder.
 
 ## Not included
 

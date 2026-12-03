@@ -228,6 +228,18 @@ class ErrorPageTests(unittest.TestCase):
         self.assertIn("404", body)
         self.assertIn("errpage", body)
 
+    def test_a_crash_is_written_next_to_the_database(self):
+        @self.app.route("/boom")
+        def boom():
+            raise RuntimeError("kaboom")
+        response = self.client.get("/boom")
+        self.assertEqual(response.status_code, 500)
+        path = os.path.join(self.folder, "error.log")
+        self.assertTrue(os.path.exists(path), "no error.log was written")
+        with open(path, encoding="utf-8") as handle:
+            self.assertIn("kaboom", handle.read())
+        self.assertIn("error.log", response.get_data(as_text=True))
+
 
 class TranslationTests(unittest.TestCase):
     def test_every_language_keeps_the_placeholders(self):

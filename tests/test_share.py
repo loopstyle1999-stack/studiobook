@@ -51,6 +51,7 @@ class ShareScreenTests(unittest.TestCase):
         payload = json.loads(self.client.get("/healthz").get_data(as_text=True))
         self.assertEqual(payload["app"], "studiobook")
         self.assertIn("lan", payload)
+        self.assertIn("version", payload)
 
     def test_local_mode_explains_how_to_switch_on_lan(self):
         page = self.client.get("/admin/settings").get_data(as_text=True)

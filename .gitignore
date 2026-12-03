@@ -12,6 +12,7 @@ admin-password.txt
 registry.db
 tenants/
 *.sqlite
+error.log
 .pytest_cache/
 
 # local screenshots / scratch files

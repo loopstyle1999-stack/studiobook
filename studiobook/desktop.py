@@ -24,7 +24,7 @@ import sys
 import threading
 import webbrowser
 
-from . import netinfo
+from . import __version__, netinfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_PORT = 5000
@@ -183,13 +183,20 @@ def main(argv=None) -> int:
     if already:
         url = f"http://127.0.0.1:{already}/login?role=teacher"
         print(f"  StudioBook is already running on port {already}.")
+        running_version = (probe(already) or {}).get("version", "")
+        if running_version and running_version != __version__:
+            print(f"  That copy is version {running_version}, this folder is {__version__}.")
+            print("  Close its window and start again to pick up the new version.")
         if not args.no_window:
             open_window(url, app_mode=not args.browser)
         return 0
 
     port = choose_port(start, host)
     if port != start:
-        print(f"  Port {start} is busy, using {port} instead.")
+        if probe(start) is None:
+            print(f"  Port {start} is held by another program - most likely an old StudioBook")
+            print(f"  window that is still open. Close it and start again to stay on {start}.")
+        print(f"  Using port {port} instead.")
 
     os.environ["STUDIOBOOK_HOST"] = host
     os.environ["PORT"] = str(port)

@@ -10,6 +10,7 @@ Two modes:
 """
 import hashlib
 import hmac
+import traceback
 import json
 import os
 import threading
@@ -22,7 +23,7 @@ from datetime import datetime
 from flask import (Flask, Response, flash, has_request_context, redirect, render_template,
                    request, send_from_directory, session, url_for)
 
-from . import admin, api, netinfo, portal
+from . import __version__, admin, api, netinfo, portal
 from .core import Studio
 from .db import connect
 from .i18n import LABELS, translate
@@ -619,8 +620,8 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
     @app.get("/healthz")
     def healthz():
         """Lets the desktop launcher recognise its own server before opening a window."""
-        body = {"app": "studiobook", "lan": bool(app.config.get("LAN_MODE")),
-                "port": app.config.get("PORT")}
+        body = {"app": "studiobook", "version": __version__,
+                "lan": bool(app.config.get("LAN_MODE")), "port": app.config.get("PORT")}
         return Response(json.dumps(body), mimetype="application/json")
 
     @app.get("/manifest.webmanifest")
@@ -651,8 +652,21 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
         return render_template("error.html", code=404, title_key="e_404", page=None), 404
 
     @app.errorhandler(500)
-    def server_error(_error):
-        return render_template("error.html", code=500, title_key="e_500", page=None), 500
+    def server_error(error):
+        """Keep the traceback: the person seeing this page cannot read a console, but can send a file."""
+        name = ""
+        try:
+            path = os.path.join(app.config["DATA_DIR"], "error.log")
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} {request.path}\n")
+                # Flask hands us the 500 wrapper; the real traceback hangs off it
+                original = getattr(error, "original_exception", None) or error
+                handle.write("".join(traceback.format_exception(
+                    type(original), original, original.__traceback__)))
+            name = os.path.basename(path)
+        except OSError:
+            pass
+        return render_template("error.html", code=500, title_key="e_500", page=None, log_name=name), 500
 
     api.register(app, studio, password_ok, bool(admin_password))
     admin.register(app, studio, password_ok, bool(admin_password))

@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：172 个，全部通过（`python -m pytest -q`，约 56 秒）
+- 测试：173 个，全部通过（`python -m pytest -q`，约 56 秒）
 
 ---
 
@@ -523,6 +523,33 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 
 **踩的坑**：`portal.py` 里插入新路由时把 `@app.get(...)` 和 `@member_page` 挤到同一行，
 启动时 `TypeError: unsupported operand type(s) for @`，112 个测试全红。改装饰器时看 diff。
+
+---
+
+## 12g. 2026-12-03 上午：一个 500 的复盘（v0.10.1）
+
+**现象**：用户浏览器在 `127.0.0.1:5000/admin/schedule` 看到 Flask 默认的 500 页，
+其他页面正常，用当前代码 + 同一个库在别的端口跑却是 200。
+
+**根因**：5000 上的进程是 **2026-12-01 17:25 启动的**（`CreationDate` 查出来的），
+内存里还是 v0.7 的代码。`git pull` 只换磁盘上的模板，不换已加载的模块；那个进程第一次
+渲染 `admin_schedule.html` 时读到的是**新模板**，里面 `url_for('admin_copy_week')` 在老代码里
+没有对应路由 → `BuildError` → 500。所以「昨天还好好的」是错觉，是版本混用。
+
+**处理**：杀掉 12-01 的两个 `studiobook.app` 进程，用新代码在 5000 重启；六个后台页面全部 200。
+
+**顺手加的三道保险**（这才是这次真正的代码改动）：
+
+1. `/healthz` 增加 `version` 字段，能一眼看出在跑哪个版本。
+2. 桌面启动器发现「已经有一个 StudioBook 在跑」但版本不同时，明确提示
+   `That copy is version X, this folder is Y. Close its window and start again.`；
+   端口被别的东西（多半是旧窗口）占着时也会说明，而不是默默换端口。
+3. 500 页面不再只给一句英文：把完整堆栈写进数据库同目录的 `error.log`，页面上写明文件名，
+   并提示「最常见的原因是还在跑旧版本」。**坑**：`errorhandler(500)` 拿到的是
+   `InternalServerError` 包装，真堆栈在 `error.original_exception` 上，直接 `format_exception(error)`
+   只会记下一行 500。
+
+测试 172 → **173**（崩溃写日志、`/healthz` 带版本）。
 
 ---
 
