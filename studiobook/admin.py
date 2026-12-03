@@ -5,6 +5,7 @@ from functools import wraps
 
 from flask import Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
+from . import __version__, backup, csvimport
 from .core import METHODS
 from .i18n import STRINGS, translate
 
@@ -420,6 +421,62 @@ def register(app, studio, password_ok, admin_enabled):
             return redirect(url_for("admin_member", member_id=result[0]["id"]))
         return redirect_back("admin_members")
 
+    # -------------------------------------------------- import a member list
+    @app.get("/admin/members/import")
+    @admin_page
+    def admin_import():
+        return render_template("admin_import.html", page="members", preview=None, problems=[],
+                               total=0, already=0)
+
+    @app.post("/admin/members/import")
+    @admin_page
+    def admin_import_preview():
+        """Read the sheet, show what would happen, write nothing yet."""
+        lang = current_lang()
+        upload = request.files.get("csv")
+        if upload is None or not upload.filename:
+            flash(translate(lang, "e_import_file"), "error")
+            return redirect(url_for("admin_import"))
+        data = upload.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024:
+            flash(translate(lang, "e_import_big"), "error")
+            return redirect(url_for("admin_import"))
+        text = data.decode("utf-8-sig", "replace")
+        rows, problems = csvimport.parse(text)
+        path = os.path.join(app.config["DATA_DIR"], "import-pending.csv")
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        except OSError:
+            flash(translate(lang, "e_import_file"), "error")
+            return redirect(url_for("admin_import"))
+        existing = {m["email"].lower() for m in studio.list_members()}
+        fresh = [row for row in rows if row["email"] not in existing]
+        return render_template("admin_import.html", page="members", preview=fresh[:20], problems=problems[:20],
+                               total=len(fresh), already=len(rows) - len(fresh))
+
+    @app.post("/admin/members/import/confirm")
+    @admin_page
+    def admin_import_confirm():
+        lang = current_lang()
+        path = os.path.join(app.config["DATA_DIR"], "import-pending.csv")
+        try:
+            with open(path, encoding="utf-8") as handle:
+                rows, _problems = csvimport.parse(handle.read())
+        except OSError:
+            flash(translate(lang, "e_import_file"), "error")
+            return redirect(url_for("admin_import"))
+        created = 0
+        for row in rows:
+            if studio.add_member(row["name"], row["email"], 0, row["phone"], row["notes"])[1] < 400:
+                created += 1
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        flash(translate(lang, "import_done", n=created), "ok")
+        return redirect(url_for("admin_members"))
+
     @app.get("/admin/members/<int:member_id>")
     @admin_page
     def admin_member(member_id):
@@ -553,8 +610,23 @@ def register(app, studio, password_ok, admin_enabled):
                                               to_int(f.get("window_days")), f.get("currency", ""),
                                               f.get("address", "")), "settings_saved")
             return redirect(url_for("admin_settings"))
+        registry = app.config.get("REGISTRY")
+        group = registry.group_by_id(session.get("admin_group")) if registry else None
+        snaps = (backup.snapshots(os.path.join(app.config["DATA_DIR"], "backups"), group["join_code"])
+                 if group else [])
+        last_error = ""
+        log_path = os.path.join(app.config["DATA_DIR"], "error.log")
+        if os.path.exists(log_path):
+            try:
+                with open(log_path, encoding="utf-8", errors="replace") as handle:
+                    lines = [line.strip() for line in handle if line.strip()]
+                stamps = [line for line in lines if line.startswith("=====")]
+                last_error = (stamps[-1][6:].strip() if stamps else "") or lines[-1][:80]
+            except OSError:
+                pass
         return render_template("admin_settings.html", cutoff=studio.cutoff_hours(), window_days=studio.window_days(),
                                name=studio.setting("studio_name", ""),
                                address=studio.setting("studio_address", ""),
-                               pay_qr=studio.pay_qr(), webhook=studio.webhook_config(),
+                               pay_qr=studio.pay_qr(), webhook=studio.webhook_config(), snaps=snaps,
+                               version=__version__, db_size=studio.db_size(), last_error=last_error,
                                page="settings")

@@ -20,10 +20,10 @@ import tempfile
 import time
 from datetime import datetime
 
-from flask import (Flask, Response, flash, has_request_context, redirect, render_template,
+from flask import (Flask, Response, abort, flash, has_request_context, redirect, render_template,
                    request, send_from_directory, session, url_for)
 
-from . import __version__, admin, api, netinfo, portal
+from . import __version__, admin, api, backup, netinfo, portal
 from .core import Studio
 from .db import connect
 from .i18n import LABELS, translate
@@ -549,6 +549,39 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
         return Response(payload, mimetype="application/octet-stream",
                         headers={"Content-Disposition": 'attachment; filename="%s"' % name})
 
+    # ---- daily snapshots: the undo button for a bad import or a deleted class ----
+    def snapshot_folder():
+        return os.path.join(app.config["DATA_DIR"], "backups")
+
+    def my_group():
+        if registry is None:
+            return None
+        return registry.group_by_id(session.get("admin_group")) or registry.first_group()
+
+    @app.post("/admin/backup/now")
+    def admin_backup_now():
+        if not session.get("admin"):
+            return redirect(url_for("login", role="teacher"))
+        group = my_group()
+        if group is None:
+            return redirect(url_for("admin_settings"))
+        path = backup.ensure_snapshot(registry.tenant_path(group), snapshot_folder(), group["join_code"])
+        flash(translate(current_lang(), "backup_done" if path else "backup_exists"), "ok")
+        return redirect(url_for("admin_settings"))
+
+    @app.get("/admin/backup/<name>")
+    def admin_backup_file(name):
+        """Download one snapshot. Only names this institution owns are served."""
+        if not session.get("admin"):
+            return redirect(url_for("login", role="teacher"))
+        group = my_group()
+        if group is None:
+            abort(404)
+        allowed = {item["name"] for item in backup.snapshots(snapshot_folder(), group["join_code"])}
+        if name not in allowed:
+            abort(404)
+        return send_from_directory(snapshot_folder(), name, as_attachment=True)
+
     @app.post("/admin/team")
     def admin_team_add():
         if not session.get("admin"):
@@ -696,10 +729,11 @@ def _sweeper(app, interval=None):
     them useless as a reminder. Runs in a daemon thread off the server entry
     point (not in create_app, so tests never spawn it).
     """
+    from . import backup
     from .db import connect as db_connect
-    from .registry import Registry
 
     delay = interval or int(os.environ.get("STUDIOBOOK_SWEEP_SECONDS", "1800"))
+    folder = os.path.join(app.config["DATA_DIR"], "backups")
 
     def sweep_once():
         registry = app.config.get("REGISTRY")
@@ -707,7 +741,13 @@ def _sweeper(app, interval=None):
             app.config["STUDIO"].sweep_all()
             return
         for group in registry.groups():
-            tenant = Studio(db_connect(registry.tenant_path(group)))
+            path = registry.tenant_path(group)
+            try:
+                # once a day, and only if today's copy is missing
+                backup.ensure_snapshot(path, folder, group["join_code"])
+            except Exception:
+                pass  # a full disk must not stop the reminders
+            tenant = Studio(db_connect(path))
             try:
                 tenant.sweep_all()
             finally:

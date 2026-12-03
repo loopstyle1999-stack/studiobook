@@ -60,6 +60,38 @@
 </section>
 
 <section class="card">
+  <h2>{{ t('backup_title') }}</h2>
+  <p class="muted">{{ t('backup_hint') }}</p>
+  {% if snaps %}
+  <div class="card list" style="margin-top:.7rem">
+    {% for s in snaps[:5] %}
+    <div>
+      <span class="grow">{{ s.day }} <span class="muted">&middot; {{ (s.size / 1024)|round|int }} KB</span></span>
+      <a class="btn ghost sm" href="{{ url_for('admin_backup_file', name=s.name) }}">{{ t('download') }}</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted" style="margin-top:.6rem">{{ t('backup_none') }}</p>
+  {% endif %}
+  <div class="row center" style="margin-top:.7rem">
+    <form method="post" action="{{ url_for('admin_backup_now') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="ghost sm">{{ t('backup_now') }}</button>
+    </form>
+    <a class="btn ghost sm" href="{{ url_for('admin_backup') }}">{{ t('backup_download') }}</a>
+  </div>
+  <div class="card list" style="margin-top:.9rem">
+    <div><span class="grow">{{ t('status_version') }}</span><b>{{ version }}</b></div>
+    <div><span class="grow">{{ t('status_db') }}</span><b>{{ (db_size / 1024)|round|int }} KB</b></div>
+    <div><span class="grow">{{ t('status_notify') }}</span><b>{{ t('status_on') if webhook[0] else t('status_off') }}</b></div>
+    {% if last_error %}
+    <div><span class="grow">{{ t('status_last_error') }}</span><b style="font-weight:500;font-size:.78rem">{{ last_error }}</b></div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
   <h2>{{ t('notify_title') }}</h2>
   <p class="muted">{{ t('notify_hint') }}</p>
   <form method="post" action="{{ url_for('admin_notify_save') }}" class="stack">
@@ -120,12 +152,6 @@
     </div>
     <button>{{ t('invite_admin') }}</button>
   </form>
-</section>
-
-<section class="card flat">
-  <h2>{{ t('backup_title') }}</h2>
-  <p class="muted">{{ t('backup_hint') }}</p>
-  <p style="margin-top:.7rem"><a class="btn ghost" href="{{ url_for('admin_backup') }}">{{ t('download_backup') }}</a></p>
 </section>
 {% endif %}
 </div>

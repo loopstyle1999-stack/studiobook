@@ -3,8 +3,21 @@
 Self-hosted booking and membership management for small studios — yoga, pilates, dance,
 fitness, training. One small Python app and SQLite files: no SaaS fees, no vendor lock-in.
 
-**Status:** v0.10 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
-keeps up, and money that can change hands without a merchant account.
+**Status:** v0.11 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+keeps up, money without a merchant account, and a copy of the data from yesterday.
+
+## What's new in 0.11
+
+- **A copy of yesterday, automatically.** One snapshot per day, the last 14 kept next to
+  the database; Settings lists them with sizes and a download link, plus "back up now".
+  A wrong import or a deleted class is no longer permanent.
+- **Bring the spreadsheet.** Import members from the CSV the studio already keeps —
+  Chinese or English headers, preview of exactly who will be added, duplicates skipped,
+  unusable lines listed with their line number.
+- **The owner hears about money.** "I have paid" also posts to the reminder webhook, so
+  the confirmation does not wait for someone to open the dashboard.
+- **A status line in Settings**: version, database size, whether reminders are on, and
+  the last error — the three questions worth asking when something looks wrong.
 
 ## What's new in 0.10
 
@@ -196,10 +209,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-173 tests: core booking rules, credits and waitlists, web flows, multi-institution
+190 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files, translation completeness, the payment QR flow and webhook delivery.
+calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots and CSV import.
 
 ## When something goes wrong
 

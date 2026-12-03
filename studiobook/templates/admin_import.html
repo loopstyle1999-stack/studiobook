@@ -1,0 +1,51 @@
+{% extends "admin_base.html" %}
+{% block body %}
+<div class="pagehead">
+  <div><h1>{{ t('import_csv') }}</h1><p class="muted">{{ t('import_hint') }}</p></div>
+  <a class="btn ghost sm" href="{{ url_for('admin_members') }}">{{ t('back') }}</a>
+</div>
+
+<div class="card" style="max-width:46rem">
+  <h2>{{ t('import_step1') }}</h2>
+  <p class="muted">{{ t('import_columns') }}</p>
+  <form method="post" enctype="multipart/form-data" class="stack" style="margin-top:.6rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="csv" accept=".csv,text/csv" required>
+    <button style="width:auto">{{ t('import_preview') }}</button>
+  </form>
+</div>
+
+{% if preview is not none %}
+<div class="card" style="max-width:46rem;margin-top:1rem">
+  <h2>{{ t('import_step2') }}</h2>
+  <p class="muted">{{ t('import_will_add', n=total) }}{% if already %} &middot; {{ t('import_already', n=already) }}{% endif %}</p>
+  {% if preview %}
+  <div class="tablewrap"><table>
+    <tr><th>{{ t('name') }}</th><th>{{ t('email') }}</th><th>{{ t('phone') }}</th></tr>
+    {% for row in preview %}
+    <tr><td>{{ row.name }}</td><td>{{ row.email }}</td><td>{{ row.phone }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if total > preview|length %}<p class="muted">{{ t('import_more', n=total - preview|length) }}</p>{% endif %}
+  {% else %}
+  <p class="muted">{{ t('import_nothing_new') }}</p>
+  {% endif %}
+
+  {% if problems %}
+  <h3 style="margin-top:1rem">{{ t('import_problems', n=problems|length) }}</h3>
+  <div class="card list">
+    {% for line, reason in problems %}
+    <div><span class="grow">{{ t('import_line', n=line) }}</span><span class="pill warn">{{ t(reason) }}</span></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if preview %}
+  <form method="post" action="{{ url_for('admin_import_confirm') }}" style="margin-top:1rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{{ t('import_do', n=total) }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

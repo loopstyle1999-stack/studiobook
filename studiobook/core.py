@@ -608,7 +608,24 @@ class Studio:
             self.db.commit()
         self.audit("pay_request", f"member {member_id}", f"{plan['name']} · {plan['price']}", ref=cur.lastrowid,
                    amount=plan["price"])
+        self._notify_payment(plan, self.member(member_id)["name"])
         return {"id": cur.lastrowid, "plan": plan["name"], "amount": plan["price"]}, 201
+
+    def _notify_payment(self, plan, member_name):
+        """Tell the owner's phone, not just the dashboard, that money is waiting.
+
+        Fire and forget: the student's page must not wait for a group bot.
+        """
+        url, kind = self.webhook_config()
+        if not url:
+            return
+        from .i18n import translate
+
+        lang = os.environ.get("STUDIOBOOK_OUTBOX_LANG", "zh-Hans")
+        text = translate(lang, "notify_pay_text", studio=self.studio_name(), member=member_name,
+                         plan=plan["name"], amount=plan["price"])
+        payload = {"kind": "payment", "member_name": member_name, "member_email": "", "member_phone": ""}
+        threading.Thread(target=self._post_webhook, args=(url, kind, payload, text), daemon=True).start()
 
     def payments(self, status=None):
         sql = """SELECT r.*, m.name AS member_name, m.email AS member_email, m.phone AS member_phone,
@@ -625,6 +642,15 @@ class Studio:
     def my_payments(self, member_id):
         return self.rows("SELECT * FROM payment_requests WHERE member_id = ? ORDER BY id DESC LIMIT 10",
                          (member_id,))
+
+    def db_size(self):
+        """Bytes on disk, for the status line in Settings."""
+        found = self.row("PRAGMA database_list")
+        path = (found or {}).get("file", "")
+        try:
+            return os.path.getsize(path) if path else 0
+        except OSError:
+            return 0
 
     def pending_payment_count(self):
         return self.row("SELECT COUNT(*) AS n FROM payment_requests WHERE status = 'pending'")["n"]

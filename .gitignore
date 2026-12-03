@@ -13,6 +13,8 @@ registry.db
 tenants/
 *.sqlite
 error.log
+import-pending.csv
+backups/
 .pytest_cache/
 
 # local screenshots / scratch files

@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：173 个，全部通过（`python -m pytest -q`，约 56 秒）
+- 测试：190 个，全部通过（`python -m pytest -q`，约 61 秒）
 
 ---
 
@@ -552,6 +552,40 @@ ffmpeg -i in.webm -vf "scale=1280:800:flags=lanczos" -c:v libx264 -crf 21 \
 测试 172 → **173**（崩溃写日志、`/healthz` 带版本）。
 
 ---
+
+## 12h. 2026-12-03 下午：能长期用下去（v0.11.0）
+
+三件事决定这软件能不能在工作室里活过三个月：**数据丢了能不能找回**、**换系统时人能不能搬进来**、
+**老板不在电脑前时知不知道有事**。测试 173 → **190**。
+
+**每日快照（`studiobook/backup.py`，纯函数，不依赖 Flask）**
+
+- `ensure_snapshot(db_path, dir, code, day, keep=14)`：当天没有就拷一份，有就直接返回 None（幂等）；
+  用 sqlite 的 `backup()` API 而不是 `cp`，复制过程中有人在写也不会拿到半截文件。
+- 命名 `{join_code}-{YYYY-MM-DD}.db`，按名字排序即按日期排序；`prune()` 只留最新 14 份。
+- 由 `_sweeper` 的循环顺带做（30 分钟一轮，第一次在启动后几秒内），**包在 try/except 里**：
+  磁盘满了也不能把提醒停掉。
+- 下载路由 `/admin/backup/<name>` 先核对「这个名字在本机构的快照列表里」，再 `send_from_directory`，
+  否则就是任意文件读取。**别改成直接拼路径。**
+
+**CSV 导入（`studiobook/csvimport.py` + 两步页面）**
+
+- 解析独立成纯函数：认中英文表头（姓名/邮箱/电话/备注 与 name/email/phone/notes），
+  没表头就按位置；分隔符自动识别 `,` `;` `\t`；去 BOM（`utf-8-sig`）。
+- 两步：先 `POST /admin/members/import` 只解析 + 预览（写 `DATA_DIR/import-pending.csv`），
+  确认后才 `POST /admin/members/import/confirm` 真正建人，完了删掉临时文件。
+- 重复邮箱（文件内 / 库里已有）跳过并计数；缺姓名、邮箱格式不对按行号报出来，不猜。
+- 上限 1MB；`add_member` 的返回值决定成功数，所以并发/异常不会算成成功。
+
+**收款推送到手机**
+
+- `request_payment()` 末尾 `_notify_payment()`：**daemon 线程**发 webhook，学员页面不等群机器人。
+- 文案 `notify_pay_text`，和提醒共用 `webhook_config()`（设置页优先，环境变量兜底）。
+
+**状态行**：设置页读 `__version__`、`studio.db_size()`（`PRAGMA database_list` 拿路径）、
+webhook 是否配置、`error.log` 最后一条的时间戳。
+
+--- 
 
 ## 12b. 2026-12-01 加的功能（都带测试，见 `tests/test_features.py`）
 

@@ -6,6 +6,7 @@
   <div class="row center">
     <form method="get" class="row center" style="gap:.4rem"><input type="hidden" name="filter" value="{{ flt }}"><input type="search" name="q" value="{{ q }}" placeholder="{{ t('search') }}"></form>
     <a class="btn ghost" href="{{ url_for('admin_export_members') }}">{{ t('export_csv') }}</a>
+    <a class="btn ghost" href="{{ url_for('admin_import') }}">{{ t('import_csv') }}</a>
     <button data-open="dlg-member">+ {{ t('add_member') }}</button>
   </div>
 </div>
