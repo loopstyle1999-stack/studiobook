@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：196 个，全部通过（`python -m pytest -q`，约 64 秒）
+- 测试：213 个，全部通过（`python -m pytest -q`，约 68 秒）
 
 ---
 
@@ -599,6 +599,27 @@ webhook 是否配置、`error.log` 最后一条的时间戳。
   否则列表里会出现 `before-restore-...` 这种排序怪名字）。
 - 路由 `POST /admin/backup/<name>/restore` 仍然先核对名字属于本机构；恢复写一条 `restore` 审计。
 - 恢复会覆盖「别人刚约的课」，所以按钮用 danger 样式 + 二次确认，确认文案写明「会先另存当前数据」。
+
+--- 
+
+## 12j. 2026-12-24 晚：改期、取消、换课（v0.13.0）
+
+排好课以后，时间还是会变。这一版把「变」的三种情况都补齐。测试 196 → **213**。
+
+- `move_class` 以前**没有冲突检查**、也**不通知学员**（只有 add/update 有冲突检查）。
+  现在同教练重叠返回 `e_conflict`，并给每个已预约的人写 `moved` 通知（带旧时间/新时间）。
+- `_drop_soon_notices(booking_ids)`：改期/取消/换课时删掉旧的 `soon` 提醒——否则学员会同时收到
+  「明天 18:30」和「改到周六 10:00」两条自相矛盾的通知。`notices` 的 ref 就是 booking_id，按它删。
+- `cancel_class` 给每位被退课时的学员写 `cancelled` 通知；`cancel_series(series_id)` 循环调用它，
+  只取消 `starts_at >= now` 的剩余场次。
+- `reschedule(booking_id, member_id, target)`：**直接改 bookings.class_id**，不走「先退再扣」——
+  那样可能退完扣不回去（包过期、位置被抢），学员两头落空。改完调用 `_promote(old)` 把空位让给候补。
+  截止时间、已满、已约过、已开始、超出可约天数，全部沿用 `book()`/`cancel()` 的同一套判断。
+- `reschedule_options()`：同 `type_id`（没类型就同标题）、未来、有空位、自己没约过的课。
+- **修一个真 bug**：`translate(lang, code)` 不带参数，遇到 `e_late/e_conflict/e_window` 这种带
+  `{hours}`/`{coach}` 的文案会 `KeyError` → 500。拖拽冲突、候补取消晚到都会踩到。
+  统一改成 `web.error_text(lang, payload)`：先 `translate(code, **payload)`，缺参数就退回英文 `error`。
+  6 处调用点全部替换。
 
 --- 
 

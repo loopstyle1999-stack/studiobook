@@ -25,6 +25,12 @@
       {% elif n.kind == 'expiry' %}
         <b>{% if n.data.days is not none and n.data.days <= 0 %}{{ t('expiry_today', name=n.data.name, date=n.data.date) }}{% else %}{{ t('expiry_banner', name=n.data.name, days=n.data.days, date=n.data.date) }}{% endif %}</b>
         <small>{{ t('notice_expiry_hint') }}</small>
+      {% elif n.kind == 'moved' %}
+        <b>{{ t('notice_moved', title=n.data.title, old=day_label(n.data.old) ~ ' ' ~ hhmm(n.data.old), when=day_label(n.data.at) ~ ' ' ~ hhmm(n.data.at)) }}</b>
+        <small>{{ t('notice_moved_hint') }}</small>
+      {% elif n.kind == 'cancelled' %}
+        <b>{{ t('notice_cancelled', title=n.data.title, when=day_label(n.data.at) ~ ' ' ~ hhmm(n.data.at)) }}</b>
+        <small>{{ t('notice_cancelled_hint') }}</small>
       {% else %}
         <b>{{ t('notice_soon', title=n.data.title, when=day_label(n.data.at) ~ ' ' ~ hhmm(n.data.at)) }}</b>
         <small>{{ t('notice_soon_hint') }}</small>

@@ -5,8 +5,23 @@ fitness, training. One small Python app and SQLite files: no SaaS fees, no vendo
 
 > 中文完整流程（从下载到学员约课）：[`docs/使用手册.md`](docs/使用手册.md)
 
-**Status:** v0.12 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
-keeps up, money without a merchant account, and yesterday's data one click away.
+**Status:** v0.13 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+keeps up, money without a merchant account, and a timetable that can change without
+leaving people standing outside the wrong room.
+
+## What's new in 0.13
+
+- **Moving a class tells the people in it.** Dragging a class to another slot used to
+  happen silently; now everyone booked gets "moved: Friday 18:30 → Saturday 10:00", and
+  the old reminder is dropped so they are not told two different times.
+- **Dragging obeys the same rule as editing**: one coach cannot end up in two rooms.
+- **Cancelling a class tells everyone** and the notice says the credit is back.
+- **Cancel the rest of a series in one go** — the class page offers it when the class is
+  part of a weekly series; each remaining class is refunded and everyone notified.
+- **Students can change class themselves** instead of cancel-then-rebook: the booking
+  moves as it is, the credit never leaves, and the freed seat goes to the waitlist.
+- **Refusals speak human.** Error codes with placeholders ("cancel up to {hours} hours
+  before") raised a 500 in the async endpoints instead of showing the sentence.
 
 ## What's new in 0.12
 
@@ -218,10 +233,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-196 tests: core booking rules, credits and waitlists, web flows, multi-institution
+213 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, and CSV import.
+calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes.
 
 ## When something goes wrong
 

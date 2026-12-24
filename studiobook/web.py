@@ -20,6 +20,19 @@ def current_lang():
     return pick_language(session.get("lang"), request.headers.get("Accept-Language"))
 
 
+def error_text(lang, payload):
+    """Turn an error payload into a sentence, filling in whatever the message asks for.
+
+    A code whose text has placeholders ({hours}, {coach}…) used to raise KeyError
+    when translated without them, turning a friendly refusal into a 500.
+    """
+    code = payload.get("code", "error")
+    try:
+        return translate(lang, code, **payload)
+    except (KeyError, IndexError):
+        return payload.get("error", "")
+
+
 def flash_result(result, ok_key, **fmt):
     """Flash a translated success or error message for a (payload, status) result. True on success."""
     payload, status = result

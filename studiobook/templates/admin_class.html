@@ -9,6 +9,12 @@
   </div>
   <div class="row center"><span class="pill {{ 'bad' if c.seats_left == 0 else 'brand' }}">{{ t('seats', left=c.seats_left, capacity=c.capacity) }}</span>
   <a class="btn ghost sm" href="{{ url_for('admin_class_sheet', class_id=c.id) }}">{{ t('signin_sheet') }}</a>
+  {% if c.series_left > 1 %}
+  <form method="post" action="{{ url_for('admin_cancel_series', class_id=c.id) }}" class="inline" data-confirm="{{ t('cancel_series_confirm', n=c.series_left) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger sm">{{ t('cancel_series', n=c.series_left) }}</button>
+  </form>
+  {% endif %}
   <a class="btn ghost sm" href="{{ url_for('admin_schedule', week=c.starts_at[:10]) }}">{{ t('back_schedule') }}</a></div>
 </div>
 <div class="grid two">

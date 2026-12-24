@@ -121,6 +121,14 @@ class Studio:
         return [r["actor"] for r in self.rows("SELECT DISTINCT actor FROM audit_log ORDER BY actor")]
 
     # -------------------------------------------------------------- notices
+    def _drop_soon_notices(self, booking_ids):
+        """A reminder for a time that no longer holds is worse than no reminder."""
+        ids = [int(i) for i in booking_ids if i]
+        if not ids:
+            return
+        marks = ",".join("?" * len(ids))
+        self.db.execute(f"DELETE FROM notices WHERE kind = 'soon' AND ref IN ({marks})", tuple(ids))
+
     def _notice(self, member_id, kind, ref=0, extra=""):
         """Leave a notice for a member. Silently ignores duplicates, so it is safe to call often."""
         member = None
@@ -301,6 +309,15 @@ class Studio:
             subject = translate(lang, "mail_expiry_subject", name=extra.get("name", ""), days=extra.get("days", 0))
             body = translate(lang, "mail_expiry_body", studio=studio, name=extra.get("name", ""),
                              days=extra.get("days", 0), date=extra.get("date", ""))
+        elif notice["kind"] == "moved":
+            subject = translate(lang, "mail_moved_subject", title=extra.get("title", ""),
+                                when=(extra.get("at") or "")[5:16])
+            body = translate(lang, "mail_moved_body", studio=studio, title=extra.get("title", ""),
+                             old=(extra.get("old") or "")[5:16], when=(extra.get("at") or "")[5:16])
+        elif notice["kind"] == "cancelled":
+            subject = translate(lang, "mail_cancelled_subject", title=extra.get("title", ""))
+            body = translate(lang, "mail_cancelled_body", studio=studio, title=extra.get("title", ""),
+                             when=(extra.get("at") or "")[5:16])
         elif notice["kind"] == "promoted":
             subject = translate(lang, "mail_promoted_subject", title=extra.get("title", ""))
             body = translate(lang, "mail_promoted_body", studio=studio, title=extra.get("title", ""),
@@ -1040,32 +1057,74 @@ class Studio:
         return {"created": created, "skipped": skipped, "week": monday.isoformat()}, 200
 
     def cancel_class(self, class_id):
-        """Cancel a whole class: every booked member gets their credit back."""
+        """Cancel a whole class: every booked member gets their credit back and a notice."""
         with self.lock:
-            if self.db.execute("SELECT 1 FROM classes WHERE id = ?", (class_id,)).fetchone() is None:
+            found = self.db.execute("SELECT title, starts_at FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if found is None:
                 return err("class not found", 404, "e_not_found")
-            booked = self.db.execute("SELECT member_id, purchase_id FROM bookings WHERE class_id = ?", (class_id,)).fetchall()
+            booked = self.db.execute("SELECT id, member_id, purchase_id FROM bookings WHERE class_id = ?",
+                                     (class_id,)).fetchall()
             for b in booked:
                 self._refund(b["member_id"], b["purchase_id"], "class_cancelled")
+            self._drop_soon_notices([b["id"] for b in booked])
             self.db.execute("DELETE FROM waitlist WHERE class_id = ?", (class_id,))
             self.db.execute("DELETE FROM bookings WHERE class_id = ?", (class_id,))
             self.db.execute("DELETE FROM classes WHERE id = ?", (class_id,))
             self.db.commit()
+        for b in booked:
+            self._notice(b["member_id"], "cancelled", class_id, json.dumps(
+                {"title": found["title"], "at": found["starts_at"]}, ensure_ascii=False))
         self.audit("class_cancel", f"class {class_id}", f"refunded {len(booked)}")
         return {"refunded": len(booked)}, 200
 
+    def cancel_series(self, series_id):
+        """Cancel what is left of a weekly series in one go."""
+        if not is_int(series_id):
+            return err("series not found", 404, "e_not_found")
+        rows = self.rows("SELECT id FROM classes WHERE series_id = ? AND starts_at >= ? ORDER BY starts_at",
+                         (series_id, self.now().strftime(FMT)))
+        if not rows:
+            return err("nothing left in this series", 404, "e_not_found")
+        refunded = 0
+        for row in rows:
+            result, status = self.cancel_class(row["id"])
+            if status < 400:
+                refunded += result.get("refunded", 0)
+        self.audit("series_cancel", f"series {series_id}", f"{len(rows)} classes · refunded {refunded}")
+        return {"classes": len(rows), "refunded": refunded}, 200
+
     def move_class(self, class_id, starts_at):
-        """Move a class to another day and time (drag and drop on the week grid)."""
+        """Move a class to another day and time (drag and drop on the week grid).
+
+        The same rules as editing apply — one coach cannot be in two rooms — and
+        everyone booked is told, because they arranged their day around the old time.
+        """
         start = parse_dt(starts_at)
         if start is None:
             return err("a valid starts_at (YYYY-MM-DD HH:MM) is required", 400, "e_class_invalid")
         with self.lock:
-            if self.db.execute("SELECT 1 FROM classes WHERE id = ?", (class_id,)).fetchone() is None:
+            found = self.db.execute("SELECT * FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if found is None:
                 return err("class not found", 404, "e_not_found")
-            self.db.execute("UPDATE classes SET starts_at = ? WHERE id = ?", (start.strftime(FMT), class_id))
+            when = start.strftime(FMT)
+            if when == found["starts_at"]:
+                return {"id": class_id, "starts_at": when}, 200
+            clash = self._conflict(when, found["duration_min"], found["instructor"], exclude_id=class_id)
+            if clash:
+                return err(f"{found['instructor']} already teaches {clash['title']} at {clash['starts_at'][5:16]}",
+                           409, "e_conflict", coach=(found["instructor"] or "").strip(),
+                           title=clash["title"], when=clash["starts_at"][5:16])
+            old = found["starts_at"]
+            booked = self.db.execute("SELECT id, member_id FROM bookings WHERE class_id = ?",
+                                     (class_id,)).fetchall()
+            self.db.execute("UPDATE classes SET starts_at = ? WHERE id = ?", (when, class_id))
+            self._drop_soon_notices([b["id"] for b in booked])
             self.db.commit()
-        self.audit("class_move", f"class {class_id}", f"-> {start.strftime(FMT)}")
-        return {"id": class_id, "starts_at": start.strftime(FMT)}, 200
+        for b in booked:
+            self._notice(b["member_id"], "moved", class_id, json.dumps(
+                {"title": found["title"], "old": old, "at": when}, ensure_ascii=False))
+        self.audit("class_move", f"class {class_id}", f"{old} -> {when}")
+        return {"id": class_id, "starts_at": when}, 200
 
     def update_class(self, class_id, title=KEEP, capacity=KEEP, duration=KEEP, instructor=KEEP, type_id=KEEP):
         """Edit a class in place. Anything left as KEEP stays as it is.
@@ -1158,6 +1217,9 @@ class Studio:
         found["seats_left"] = found["capacity"] - found["booked"]
         found["color"] = found["color"] or DEFAULT_COLOR
         found["started"] = self._started(found)
+        found["series_left"] = (self.row(
+            "SELECT COUNT(*) AS n FROM classes WHERE series_id = ? AND starts_at >= ?",
+            (found["series_id"], self.now().strftime(FMT)))["n"] if found["series_id"] else 0)
         bookings = self.rows(
             """SELECT b.id, b.status, b.member_id, m.name, m.email, m.phone FROM bookings b
                JOIN members m ON m.id = b.member_id WHERE b.class_id = ? ORDER BY b.id""", (class_id,))
@@ -1250,6 +1312,77 @@ class Studio:
         self.audit("booking_cancel", f"booking {booking_id}",
                    f"member {booking['member_id']} · class {booking['class_id']} · refund={'yes' if give_back else 'no'}")
         return {"refunded": give_back, "promoted_member_ids": promoted, "class_id": booking["class_id"]}, 200
+
+    def reschedule(self, booking_id, member_id, target_class_id):
+        """Move a booking to another class of the same kind, keeping the credit already spent.
+
+        Deliberately not cancel-then-book: that would refund one credit and charge
+        another, which can fail halfway (pack expired in between, seat taken by
+        someone else) and leaves the member with nothing.
+        """
+        with self.lock:
+            booking = self.db.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            if booking is None or booking["member_id"] != member_id:
+                return err("booking not found", 404, "e_not_found")
+            if booking["class_id"] == target_class_id:
+                return err("already in that class", 409, "e_same_class")
+            old = self.db.execute("SELECT * FROM classes WHERE id = ?", (booking["class_id"],)).fetchone()
+            new = self.db.execute("SELECT * FROM classes WHERE id = ?", (target_class_id,)).fetchone()
+            if old is None or new is None:
+                return err("class not found", 404, "e_not_found")
+            start = parse_dt(old["starts_at"])
+            hours_left = (start - self.now()).total_seconds() / 3600 if start else 0
+            if hours_left <= 0 or hours_left < self.cutoff_hours():
+                return err(f"too late to change: classes can be changed up to {self.cutoff_hours()} hours before they start",
+                           409, "e_late", hours=self.cutoff_hours())
+            if self._started(new):
+                return err("class already started", 409, "e_started")
+            if self._too_far(new, True):
+                return err("this class is not open for booking yet", 409, "e_window", days=self.window_days())
+            if self.db.execute("SELECT 1 FROM bookings WHERE member_id = ? AND class_id = ?",
+                               (member_id, target_class_id)).fetchone():
+                return err("already booked", 409, "e_already_booked")
+            if self._taken(target_class_id) >= new["capacity"]:
+                return err("class is full: join the waitlist", 409, "e_full")
+            self.db.execute(
+                "UPDATE bookings SET class_id = ?, status = 'booked', promoted_at = '', promotion_seen = 0 WHERE id = ?",
+                (target_class_id, booking_id))
+            self._drop_soon_notices([booking_id])
+            promoted = self._promote(booking["class_id"])
+            self.db.commit()
+        self.audit("booking_move", f"booking {booking_id}",
+                   f"class {booking['class_id']} -> {target_class_id}")
+        return {"id": booking_id, "class_id": target_class_id, "promoted": len(promoted)}, 200
+
+    def reschedule_options(self, member_id, booking_id):
+        """Classes the member could move this booking to: same type (or title), seats free, not started."""
+        booking = self.row(
+            """SELECT b.id, b.class_id, c.title, c.starts_at, c.type_id
+               FROM bookings b JOIN classes c ON c.id = b.class_id
+               WHERE b.id = ? AND b.member_id = ?""", (booking_id, member_id))
+        if booking is None:
+            return None
+        rows = self.rows(
+            """SELECT c.id, c.title, c.starts_at, c.duration_min, c.instructor, c.type_id, c.capacity,
+                      (SELECT COUNT(*) FROM bookings b WHERE b.class_id = c.id) AS booked
+               FROM classes c
+               WHERE c.starts_at > ? AND c.starts_at <= ? AND c.id != ?
+               ORDER BY c.starts_at""",
+            (self.now().strftime(FMT), (self.now() + timedelta(days=self.window_days())).strftime(FMT),
+             booking["class_id"]))
+        mine = {r["class_id"] for r in self.rows("SELECT class_id FROM bookings WHERE member_id = ?", (member_id,))}
+        out = []
+        for c in rows:
+            if booking["type_id"]:
+                if c["type_id"] != booking["type_id"]:
+                    continue
+            elif c["title"] != booking["title"]:
+                continue
+            if c["booked"] >= c["capacity"] or c["id"] in mine:
+                continue
+            c["seats_left"] = c["capacity"] - c["booked"]
+            out.append(c)
+        return {"booking": booking, "options": out}
 
     def mark(self, booking_id, status):
         if status not in STATUSES:

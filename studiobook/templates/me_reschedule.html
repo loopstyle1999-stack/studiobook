@@ -1,0 +1,31 @@
+{% extends "base_public.html" %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>{{ t('reschedule_title') }}</h1>
+    <p class="muted">{{ booking.title }} &middot; {{ day_label(booking.starts_at) }} {{ hhmm(booking.starts_at) }}</p>
+  </div>
+  <a class="btn ghost sm" href="{{ url_for('member_bookings') }}">{{ t('back') }}</a>
+</div>
+<p class="muted">{{ t('reschedule_hint') }}</p>
+
+{% if options %}
+<div class="card list">
+  {% for c in options %}
+  <div>
+    <span class="grow"><b>{{ c.title }}</b>
+      <span class="muted" style="display:block">{{ day_label(c.starts_at) }} {{ hhmm(c.starts_at) }}{% if c.instructor %} &middot; {{ c.instructor }}{% endif %} &middot; {{ t('spots_left', n=c.seats_left) }}</span>
+    </span>
+    <form method="post" action="{{ url_for('member_reschedule_do', booking_id=booking.id) }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="class_id" value="{{ c.id }}">
+      <button class="sm">{{ t('reschedule_do') }}</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">{{ t('reschedule_none') }}</div>
+{% endif %}
+{% endblock %}
+{% block tabbar %}{% include "_tabbar.html" %}{% endblock %}

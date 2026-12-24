@@ -14,7 +14,7 @@ def _looks_like_image(data):
     """Magic bytes, not the browser's Content-Type: a renamed .exe should not land in the data folder."""
     return (data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff")
             or (data[:4] == b"RIFF" and data[8:12] == b"WEBP"))
-from .web import current_lang, flash_result, layout_week, redirect_back, to_int
+from .web import current_lang, error_text, flash_result, layout_week, redirect_back, to_int
 
 
 def register(app, studio, password_ok, admin_enabled):
@@ -175,13 +175,23 @@ def register(app, studio, password_ok, admin_enabled):
             detail = studio.class_detail(class_id)
             if detail is None:
                 abort(404)
-            flash(translate(current_lang(), payload.get("code", "error")), "error")
+            flash(error_text(current_lang(), payload), "error")
             return render_template("admin_class.html", d=detail, members=studio.list_members(),
                                    types=studio.list_types(active_only=True),
                                    instructors=studio.list_instructors(active_only=True),
                                    form=f, page="schedule"), status
         flash_result(result, "class_saved")
         return redirect(url_for("admin_class", class_id=class_id))
+
+    @app.post("/admin/classes/<int:class_id>/cancel-series")
+    @admin_page
+    def admin_cancel_series(class_id):
+        detail = studio.class_detail(class_id)
+        if detail is None or not detail["class"]["series_id"]:
+            abort(404)
+        result = studio.cancel_series(detail["class"]["series_id"])
+        flash_result(result, "series_cancelled", n=result[0].get("classes", 0), refunded=result[0].get("refunded", 0))
+        return redirect(url_for("admin_schedule"))
 
     @app.post("/admin/classes/<int:class_id>/no-show")
     @admin_page
@@ -204,7 +214,7 @@ def register(app, studio, password_ok, admin_enabled):
         if request.headers.get("X-Requested-With") == "fetch":
             payload, status = result
             if status >= 400:
-                message = translate(current_lang(), payload.get("code", "error"))
+                message = error_text(current_lang(), payload)
             else:
                 message = translate(current_lang(), "class_moved")
             return jsonify(ok=status < 400, message=message, **payload), status
@@ -219,7 +229,7 @@ def register(app, studio, password_ok, admin_enabled):
             payload, status = result
             if status >= 400:
                 try:
-                    message = translate(current_lang(), payload.get("code", "error"))
+                    message = error_text(current_lang(), payload)
                 except KeyError:
                     message = payload.get("error", "")
             else:
@@ -285,7 +295,7 @@ def register(app, studio, password_ok, admin_enabled):
             payload, status = result
             if status >= 400:
                 try:
-                    message = translate(current_lang(), payload.get("code", "error"))
+                    message = error_text(current_lang(), payload)
                 except KeyError:
                     message = payload.get("error", "")
             else:

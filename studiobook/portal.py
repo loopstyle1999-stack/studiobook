@@ -7,7 +7,7 @@ from flask import (Response, abort, flash, jsonify, redirect, render_template, r
                    session, url_for)
 
 from .i18n import translate
-from .web import current_lang, flash_result, redirect_back, to_int
+from .web import current_lang, error_text, flash_result, redirect_back, to_int
 
 
 def _ics_text(value):
@@ -209,6 +209,26 @@ def register(app, studio, set_user_password=None):
         return Response(body, mimetype="text/calendar; charset=utf-8",
                         headers={"Content-Disposition": f"attachment; filename=class-{booking_id}.ics"})
 
+    @app.get("/me/reschedule/<int:booking_id>")
+    @member_page
+    def member_reschedule(member_id, booking_id):
+        data = studio.reschedule_options(member_id, booking_id)
+        if data is None:
+            abort(404)
+        return render_template("me_reschedule.html", booking=data["booking"], options=data["options"], tab="bookings")
+
+    @app.post("/me/reschedule/<int:booking_id>")
+    @member_page
+    def member_reschedule_do(member_id, booking_id):
+        target = to_int(request.form.get("class_id"))
+        result = studio.reschedule(booking_id, member_id, target)
+        if result[1] >= 400:
+            flash_result(result, "rescheduled", title="", when="")
+            return redirect(url_for("member_reschedule", booking_id=booking_id))
+        row = studio.row("SELECT title, starts_at FROM classes WHERE id = ?", (target,))
+        flash(translate(current_lang(), "rescheduled", title=row["title"], when=row["starts_at"][5:16]), "ok")
+        return redirect(url_for("member_bookings"))
+
     @app.post("/me/book")
     @member_page
     def member_book(member_id):
@@ -260,7 +280,7 @@ def register(app, studio, set_user_password=None):
     def member_pet_checkin(member_id):
         payload, status = studio.pet_checkin(member_id)
         if status >= 400:
-            return jsonify(ok=False, message=translate(current_lang(), payload.get("code", "error"))), status
+            return jsonify(ok=False, message=error_text(current_lang(), payload)), status
         lang = current_lang()
         message = translate(lang, "pet_checked_ok")
         if payload.get("reward"):
@@ -272,7 +292,7 @@ def register(app, studio, set_user_password=None):
     def member_pet_feed(member_id):
         payload, status = studio.pet_feed(member_id)
         if status >= 400:
-            return jsonify(ok=False, message=translate(current_lang(), payload.get("code", "error"))), status
+            return jsonify(ok=False, message=error_text(current_lang(), payload)), status
         return jsonify(ok=True, message=translate(current_lang(), "pet_fed_ok"), **payload)
 
     @app.post("/me/profile")
