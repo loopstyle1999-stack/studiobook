@@ -209,6 +209,25 @@ def register(app, studio, set_user_password=None):
         return Response(body, mimetype="text/calendar; charset=utf-8",
                         headers={"Content-Disposition": f"attachment; filename=class-{booking_id}.ics"})
 
+    @app.get("/me/feedback/<int:class_id>")
+    @member_page
+    def member_feedback(member_id, class_id):
+        booking = studio.row(
+            """SELECT b.status, c.title, c.starts_at FROM bookings b JOIN classes c ON c.id = b.class_id
+               WHERE b.member_id = ? AND b.class_id = ?""", (member_id, class_id))
+        if booking is None:
+            abort(404)
+        return render_template("me_feedback.html", booking=booking, class_id=class_id,
+                               mine=studio.my_feedback(member_id).get(class_id), tab="bookings")
+
+    @app.post("/me/feedback/<int:class_id>")
+    @member_page
+    def member_feedback_save(member_id, class_id):
+        result = studio.leave_feedback(member_id, class_id, to_int(request.form.get("rating")),
+                                       request.form.get("note", ""))
+        flash_result(result, "feedback_saved")
+        return redirect(url_for("member_bookings"))
+
     @app.get("/me/reschedule/<int:booking_id>")
     @member_page
     def member_reschedule(member_id, booking_id):

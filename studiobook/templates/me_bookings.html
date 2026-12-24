@@ -46,7 +46,13 @@
 {% if d.history %}
 <h3>{{ t('history') }}</h3>
 <div class="card list">
-{% for h in d.history %}<div><span class="grow">{{ h.starts_at[:10] }} {{ hhmm(h.starts_at) }} &nbsp;{{ h.title }}</span><span class="pill {{ {'attended': 'ok', 'no_show': 'bad'}.get(h.status, '') }}">{{ t('s_' + h.status) }}</span></div>{% endfor %}
+{% for h in d.history %}<div><span class="grow">{{ h.starts_at[:10] }} {{ hhmm(h.starts_at) }} &nbsp;{{ h.title }}</span>
+{% if h.status == 'attended' %}
+  {% set fb = d.my_feedback.get(h.class_id) %}
+  {% if fb %}<span class="stars-mini" aria-label="{{ fb.rating }}/5">{{ '★' * fb.rating }}</span>
+  {% else %}<a class="btn ghost sm" href="{{ url_for('member_feedback', class_id=h.class_id) }}">{{ t('rate_class') }}</a>{% endif %}
+{% endif %}
+<span class="pill {{ {'attended': 'ok', 'no_show': 'bad'}.get(h.status, '') }}">{{ t('s_' + h.status) }}</span></div>{% endfor %}
 </div>
 {% endif %}
 </div>

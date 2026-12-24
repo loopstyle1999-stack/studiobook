@@ -1,0 +1,28 @@
+{% extends "base_public.html" %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>{{ t('rate_class') }}</h1>
+    <p class="muted">{{ booking.title }} &middot; {{ day_label(booking.starts_at) }} {{ hhmm(booking.starts_at) }}</p>
+  </div>
+  <a class="btn ghost sm" href="{{ url_for('member_bookings') }}">{{ t('back') }}</a>
+</div>
+
+{% if booking.status == 'attended' %}
+<form method="post" action="{{ url_for('member_feedback_save', class_id=class_id) }}" class="card stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="stars" role="radiogroup" aria-label="{{ t('rating') }}">
+    {% for n in [5, 4, 3, 2, 1] %}
+    <input type="radio" id="star{{ n }}" name="rating" value="{{ n }}"
+           {{ 'checked' if (mine and mine.rating == n) or (not mine and n == 5) }} required>
+    <label for="star{{ n }}" title="{{ n }} / 5">★</label>
+    {% endfor %}
+  </div>
+  <label>{{ t('note_optional') }}<textarea name="note" rows="3" maxlength="300" placeholder="{{ t('feedback_placeholder') }}">{{ mine.note if mine else '' }}</textarea></label>
+  <button>{{ t('save') }}</button>
+</form>
+{% else %}
+<div class="empty">{{ t('feedback_after_attended') }}</div>
+{% endif %}
+{% endblock %}
+{% block tabbar %}{% include "_tabbar.html" %}{% endblock %}

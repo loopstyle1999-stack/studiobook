@@ -257,7 +257,20 @@ class Studio:
             self._notice(p["member_id"], "expiry", p["id"], json.dumps(
                 {"name": p["name"] or "", "date": p["expires_on"], "days": days}, ensure_ascii=False))
         delivered = self.deliver_outbox()
-        return {"upcoming": len(upcoming), "expiring": len(expiring), "delivered": delivered}
+        # once a month, on the first sweep after the month turns, post the summary
+        digest = False
+        last_month = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+        if self.setting("digest_sent", "") != last_month and self.webhook_config()[0]:
+            try:
+                # a month where nothing happened is not worth a message
+                quiet = self.report(last_month)
+                if quiet["classes"] or quiet["sales_count"]:
+                    digest, _month = self.send_monthly_digest(last_month)
+                else:
+                    self._set_setting("digest_sent", last_month)
+            except Exception:
+                digest = False
+        return {"upcoming": len(upcoming), "expiring": len(expiring), "delivered": delivered, "digest": digest}
 
     # ----------------------------------------------------------- outbound
     # The bell only works while someone is looking. A studio wants the reminder
@@ -412,6 +425,13 @@ class Studio:
         found = self.row("SELECT value FROM settings WHERE key = ?", (key,))
         return found["value"] if found else default
 
+    def _set_setting(self, key, value):
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, str(value)))
+            self.db.commit()
+
     def _int_setting(self, key, default):
         try:
             return max(0, int(self.setting(key, str(default))))
@@ -420,6 +440,10 @@ class Studio:
 
     def cutoff_hours(self):
         return self._int_setting("cancel_cutoff_hours", 0)
+
+    def promote_cutoff_hours(self):
+        """Stop pulling people off the waitlist this close to the start; the desk can still add by hand."""
+        return self._int_setting("promote_cutoff_hours", 0)
 
     def window_days(self):
         return self._int_setting("booking_window_days", 30) or 30
@@ -430,7 +454,8 @@ class Studio:
     def currency(self):
         return self.setting("currency", "$")
 
-    def save_settings(self, studio_name, cutoff, window_days=None, currency=None, address=None):
+    def save_settings(self, studio_name, cutoff, window_days=None, currency=None, address=None,
+                      promote_cutoff=None):
         window_days = self.window_days() if window_days is None else window_days
         if not is_int(cutoff) or not 0 <= cutoff <= 168:
             return err("cancel cutoff must be between 0 and 168 hours", 400, "e_cutoff")
@@ -440,7 +465,9 @@ class Studio:
                   ("booking_window_days", str(window_days)),
                   ("currency", (self.currency() if currency is None else currency).strip()[:6]),
                   ("studio_address", (self.setting("studio_address", "") if address is None
-                                      else address).strip()[:120]))
+                                      else address).strip()[:120]),
+                  ("promote_cutoff_hours", str(self.promote_cutoff_hours() if promote_cutoff is None
+                                               else promote_cutoff)))
         with self.lock:
             for key, value in values:
                 self.db.execute(
@@ -1228,13 +1255,17 @@ class Studio:
         for w in waiting:
             w["credits"] = balances.get(w["member_id"], {}).get("credits", 0)
             w["unlimited"] = balances.get(w["member_id"], {}).get("unlimited", False)
-        return {"class": found, "bookings": bookings, "waiting": waiting}
+        return {"class": found, "bookings": bookings, "waiting": waiting,
+                "feedback": self.class_feedback(class_id)}
 
     # --------------------------------------------------------------- bookings
     def _promote(self, class_id):
         """Fill free seats from the waitlist, first come first served. Members who cannot pay keep their place."""
         promoted = []
         cls = self.db.execute("SELECT capacity, starts_at, title FROM classes WHERE id = ?", (class_id,)).fetchone()
+        start = parse_dt(cls["starts_at"])
+        if start is not None and (start - self.now()).total_seconds() / 3600 < self.promote_cutoff_hours():
+            return []
         title, starts_at = cls["title"], cls["starts_at"]
         taken = self._taken(class_id)
         waiting = self.db.execute("SELECT id, member_id FROM waitlist WHERE class_id = ? ORDER BY id", (class_id,)).fetchall()
@@ -1446,6 +1477,71 @@ class Studio:
             """SELECT w.id, w.member_id, m.name FROM waitlist w
                JOIN members m ON m.id = w.member_id WHERE w.class_id = ? ORDER BY w.id""", (class_id,))
 
+    # ------------------------------------------------------------- feedback
+    def leave_feedback(self, member_id, class_id, rating, note=""):
+        """Only someone who actually came can rate a class; one rating per class, editable."""
+        if not is_int(rating) or not 1 <= rating <= 5:
+            return err("rating must be 1 to 5", 400, "e_rating")
+        row = self.row("SELECT status FROM bookings WHERE member_id = ? AND class_id = ?", (member_id, class_id))
+        if row is None:
+            return err("booking not found", 404, "e_not_found")
+        if row["status"] != "attended":
+            return err("you can rate a class after you attended it", 409, "e_not_attended")
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO feedback (member_id, class_id, rating, note, created_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(member_id, class_id) DO UPDATE SET rating = excluded.rating, note = excluded.note, "
+                "created_at = excluded.created_at",
+                (member_id, class_id, rating, str(note or "").strip()[:300], self._stamp()))
+            self.db.commit()
+        return {"class_id": class_id, "rating": rating}, 201
+
+    def class_feedback(self, class_id):
+        items = self.rows(
+            """SELECT f.rating, f.note, f.created_at, m.name FROM feedback f
+               JOIN members m ON m.id = f.member_id WHERE f.class_id = ? ORDER BY f.id DESC""", (class_id,))
+        avg = round(sum(i["rating"] for i in items) / len(items), 1) if items else 0
+        return {"items": items, "count": len(items), "avg": avg}
+
+    def my_feedback(self, member_id):
+        return {r["class_id"]: r for r in self.rows("SELECT * FROM feedback WHERE member_id = ?", (member_id,))}
+
+    # -------------------------------------------------------- monthly digest
+    def monthly_digest(self, month=None):
+        """One month in a few lines, ready to drop into a group chat."""
+        from .i18n import translate
+
+        today = self.today()
+        if month is None:
+            month = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+        r = self.report(month)
+        lang = os.environ.get("STUDIOBOOK_OUTBOX_LANG", "zh-Hans")
+        money = lambda value: f"{self.currency()}{value:,}"
+        lines = [
+            translate(lang, "digest_title", studio=self.studio_name(), month=month),
+            translate(lang, "digest_revenue", amount=money(r["revenue"]), sales=r["sales_count"]),
+            translate(lang, "digest_classes", classes=r["classes"], booked=r["booked"], fill=r["fill"]),
+            translate(lang, "digest_attendance", attended=r["attended"], no_show=r["no_show"], rate=r["no_show_rate"]),
+            translate(lang, "digest_new", n=r["new_members"]),
+        ]
+        if r["by_plan"]:
+            top = r["by_plan"][0]
+            lines.append(translate(lang, "digest_top_plan", name=top["name"], count=top["count"],
+                                   revenue=money(top["revenue"])))
+        return {"month": month, "text": "\n".join(lines), "report": r}
+
+    def send_monthly_digest(self, month=None):
+        """Post the summary to the reminder webhook and remember which month went out."""
+        url, kind = self.webhook_config()
+        if not url:
+            return False, None
+        digest = self.monthly_digest(month)
+        ok = self._post_webhook(url, kind, {"kind": "digest", "member_name": "", "member_email": "",
+                                            "member_phone": ""}, digest["text"])
+        if ok:
+            self._set_setting("digest_sent", digest["month"])
+        return ok, digest["month"]
+
     # ------------------------------------------------- dashboards and schedule
     def dashboard(self):
         today = self.today()
@@ -1530,7 +1626,7 @@ class Studio:
                 charge_by_day[day] = self.preview_charge(member_id, day)
             c["pay_with"] = charge_by_day[day]
         history = self.rows(
-            """SELECT b.status, c.title, c.starts_at FROM bookings b JOIN classes c ON c.id = b.class_id
+            """SELECT b.status, c.id AS class_id, c.title, c.starts_at FROM bookings b JOIN classes c ON c.id = b.class_id
                WHERE b.member_id = ? AND c.starts_at < ? ORDER BY c.starts_at DESC LIMIT 20""",
             (member_id, now.strftime(FMT)))
         log = self.rows("SELECT * FROM credit_log WHERE member_id = ? ORDER BY id DESC LIMIT 15", (member_id,))
@@ -1578,6 +1674,7 @@ class Studio:
                 "address": self.setting("studio_address", ""),
                 "shop": self.list_plans(active_only=True),
                 "pay_pending": [p for p in self.my_payments(member_id) if p["status"] == "pending"],
+                "my_feedback": self.my_feedback(member_id),
                 "next_class": next_class,
                 "expiring": [p for p in plans if p["expiring_soon"]]}
 

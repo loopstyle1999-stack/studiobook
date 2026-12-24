@@ -310,6 +310,18 @@ def register(app, studio, password_ok, admin_enabled):
         flash_result(studio.leave_waitlist(entry_id), "removed_ok")
         return redirect_back("admin_schedule")
 
+    @app.post("/admin/reports/digest")
+    @admin_page
+    def admin_send_digest():
+        """Post last month's numbers to the group by hand."""
+        lang = current_lang()
+        if not studio.webhook_config()[0]:
+            flash(translate(lang, "e_no_webhook"), "error")
+            return redirect(url_for("admin_reports"))
+        ok, month = studio.send_monthly_digest()
+        flash(translate(lang, "digest_sent" if ok else "digest_failed", month=month or ""), "ok" if ok else "error")
+        return redirect(url_for("admin_reports"))
+
     @app.get("/admin/share")
     @admin_page
     def admin_share():
@@ -618,7 +630,8 @@ def register(app, studio, password_ok, admin_enabled):
             f = request.form
             flash_result(studio.save_settings(f.get("studio_name", ""), to_int(f.get("cutoff")),
                                               to_int(f.get("window_days")), f.get("currency", ""),
-                                              f.get("address", "")), "settings_saved")
+                                              f.get("address", ""), to_int(f.get("promote_cutoff") or 0)),
+                         "settings_saved")
             return redirect(url_for("admin_settings"))
         registry = app.config.get("REGISTRY")
         group = registry.group_by_id(session.get("admin_group")) if registry else None
@@ -638,5 +651,6 @@ def register(app, studio, password_ok, admin_enabled):
                                name=studio.setting("studio_name", ""),
                                address=studio.setting("studio_address", ""),
                                pay_qr=studio.pay_qr(), webhook=studio.webhook_config(), snaps=snaps,
+                               promote_cutoff=studio.promote_cutoff_hours(),
                                version=__version__, db_size=studio.db_size(), last_error=last_error,
                                page="settings")

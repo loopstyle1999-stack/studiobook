@@ -1692,3 +1692,74 @@ form.is-busy button { opacity: .55; }
 }
 .buy-hint { font-size: .85rem; }
 .payrow { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+
+/* =========================================================================
+   Motion, second pass
+   The sidebar stays put while the content moves; in-place swaps morph instead
+   of blinking; the rating control answers the pointer.
+   ========================================================================= */
+@keyframes vt-content {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes vt-swap {
+  from { opacity: 0; transform: translateY(10px) scale(.995); }
+  to { opacity: 1; transform: none; }
+}
+@supports (view-transition-name: root) {
+  @media (prefers-reduced-motion: no-preference) {
+    .side { view-transition-name: side; }
+    .content, .narrow { view-transition-name: content; }
+    .top { view-transition-name: top; }
+    [data-swap] { view-transition-name: swap; }
+
+    ::view-transition-old(side), ::view-transition-new(side),
+    ::view-transition-old(top), ::view-transition-new(top) { animation: none; }
+
+    ::view-transition-old(content) { animation: vt-out .13s ease both; }
+    ::view-transition-new(content) { animation: vt-content .34s var(--ease) both; }
+
+    ::view-transition-old(swap) { animation: vt-out .12s ease both; }
+    ::view-transition-new(swap) { animation: vt-swap .36s var(--ease) both; }
+
+    /* the page-wide cross-fade is replaced by the named parts above */
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  }
+}
+
+/* a dialog backdrop that fades rather than pops */
+dialog[open]::backdrop { animation: backdrop-in .22s ease both; }
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* toasts land with a little weight, not a thud */
+.toast { animation: toast-land .44s cubic-bezier(.2, 1.25, .32, 1) both; }
+@keyframes toast-land {
+  0% { opacity: 0; transform: translateY(16px) scale(.96); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.012); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* ---- star rating (member side) ---- */
+.stars {
+  display: flex; flex-direction: row-reverse; justify-content: flex-end;
+  gap: .1rem; font-size: 2.1rem; line-height: 1;
+}
+.stars input { display: none; }
+.stars label {
+  color: var(--line); cursor: pointer; user-select: none;
+  transition: color .14s var(--ease), transform .16s cubic-bezier(.2, 1.4, .3, 1);
+}
+.stars label:hover { transform: translateY(-3px) scale(1.08); }
+.stars label:hover, .stars label:hover ~ label,
+.stars input:checked ~ label { color: var(--brand); }
+.stars input:checked + label { animation: star-pop .34s cubic-bezier(.2, 1.5, .3, 1) both; }
+.stars label:active { transform: scale(.88); }
+.stars input:focus-visible + label { outline: 2px solid var(--brand); outline-offset: 2px; }
+@keyframes star-pop { 0% { transform: scale(1); } 45% { transform: scale(1.3) rotate(-6deg); } 100% { transform: none; } }
+
+.stars-mini { color: var(--brand); letter-spacing: .06em; font-size: .85rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stars input:checked + label { animation: none; }
+  .toast { animation: none; }
+}

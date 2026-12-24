@@ -105,6 +105,15 @@ CREATE TABLE IF NOT EXISTS instructors (
     name TEXT NOT NULL UNIQUE,
     active INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id),
+    class_id INTEGER NOT NULL REFERENCES classes(id),
+    rating INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    UNIQUE (member_id, class_id)
+);
 CREATE TABLE IF NOT EXISTS payment_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     member_id INTEGER NOT NULL REFERENCES members(id),
@@ -131,6 +140,7 @@ CREATE INDEX IF NOT EXISTS idx_classes_series ON classes (series_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_member ON purchases (member_id);
 CREATE INDEX IF NOT EXISTS idx_notices_member ON notices (member_id, read_at);
 CREATE INDEX IF NOT EXISTS idx_payment_status ON payment_requests (status, created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_class ON feedback (class_id);
 """
 
 # Columns added after v0.2. Databases created by older versions are upgraded in place.

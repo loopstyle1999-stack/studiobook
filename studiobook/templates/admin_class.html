@@ -53,6 +53,20 @@
   </form>
   {% endif %}
 </section>
+{% if d.feedback.count %}
+<section class="card">
+  <h2>{{ t('feedback') }} <span class="pill ok">{{ d.feedback.avg }} / 5</span></h2>
+  <div class="list">
+  {% for f in d.feedback["items"] %}
+    <div>
+      <span class="grow"><b class="stars-mini">{{ '★' * f.rating }}</b> <span class="muted">{{ f.name }} &middot; {{ f.created_at[:10] }}</span>
+        {% if f.note %}<span style="display:block">{{ f.note }}</span>{% endif %}
+      </span>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% if d.waiting %}
 <section class="card">
   <h2>{{ t('waiting') }}</h2>

@@ -274,8 +274,14 @@ if ("serviceWorker" in navigator && /^\/(me|offline)/.test(location.pathname)) {
     var fresh = doc.querySelector("[data-swap]");
     var current = document.querySelector("[data-swap]");
     if (!fresh || !current) { return false; }
-    fresh.classList.add("swap-in");
-    current.parentNode.replaceChild(fresh, current);
+    var replace = function () { current.parentNode.replaceChild(fresh, current); };
+    if (document.startViewTransition && !reduce) {
+      // morph the region in place; the named parts of the page animate, the rest stays put
+      document.startViewTransition(replace);
+    } else {
+      fresh.classList.add("swap-in");
+      replace();
+    }
     var newChip = doc.querySelector(".credit-chip");
     var oldChip = document.querySelector(".credit-chip");
     if (newChip && oldChip) {

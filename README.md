@@ -5,9 +5,24 @@ fitness, training. One small Python app and SQLite files: no SaaS fees, no vendo
 
 > 中文完整流程（从下载到学员约课）：[`docs/使用手册.md`](docs/使用手册.md)
 
-**Status:** v0.13 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
-keeps up, money without a merchant account, and a timetable that can change without
-leaving people standing outside the wrong room.
+**Status:** v0.14 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+keeps up, money without a merchant account, a timetable that explains itself, and a
+report that arrives on its own.
+
+## What's new in 0.14
+
+- **The month writes itself up.** On the first sweep after the month turns, last month's
+  numbers (revenue, classes, fill, attendance, new members, best seller) are posted to
+  the reminder webhook. A month with no business is skipped. Reports also has a
+  *Post to group* button for when you want it now.
+- **Waitlist cutoff.** Within N hours of the start, a cancellation no longer promotes
+  the waitlist automatically — the desk decides (0 keeps today's always-promote).
+- **Students rate the classes they attended.** One to five stars plus a note, editable;
+  the average and the comments sit on the class page, the history list shows the stars.
+- **Motion, second pass**: the sidebar stays put while the content moves between pages
+  (named view transitions), in-place day switches morph instead of blinking, dialog
+  backdrops fade, toasts land with weight, and the star control answers the pointer.
+  Everything falls back to a still page under `prefers-reduced-motion`.
 
 ## What's new in 0.13
 
@@ -233,10 +248,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-213 tests: core booking rules, credits and waitlists, web flows, multi-institution
+226 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes.
+calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes, feedback, the monthly digest and the waitlist cutoff.
 
 ## When something goes wrong
 

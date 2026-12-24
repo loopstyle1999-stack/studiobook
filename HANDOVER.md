@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：213 个，全部通过（`python -m pytest -q`，约 68 秒）
+- 测试：226 个，全部通过（`python -m pytest -q`，约 73 秒）
 
 ---
 
@@ -620,6 +620,25 @@ webhook 是否配置、`error.log` 最后一条的时间戳。
   `{hours}`/`{coach}` 的文案会 `KeyError` → 500。拖拽冲突、候补取消晚到都会踩到。
   统一改成 `web.error_text(lang, payload)`：先 `translate(code, **payload)`，缺参数就退回英文 `error`。
   6 处调用点全部替换。
+
+--- 
+
+## 12k. 2026-12-24 深夜：课后评价、月报、候补截止、动效第二版（v0.14.0）
+
+测试 213 → **226**。
+
+- **评价**（`feedback` 表，unique(member_id, class_id)）：只有 `attended` 才能评，1–5 星 + 备注，
+  再评是覆盖不是新增（`ON CONFLICT ... DO UPDATE`）。`class_detail` 带 `avg/count/items`；
+  学员端「过去的课程」显示星星或「评价」按钮，`portal()` 里给 `my_feedback` 映射。
+- **月报**（`monthly_digest` / `send_monthly_digest`）：`sweep_all` 末尾判断 `digest_sent != 上月`，
+  且上个月 `classes` 或 `sales_count` 不为 0 才发（空月份直接标记已发，避免每月一条空消息）。
+  设置键 `digest_sent`；报表页「发到群里」可手动补发。**注意**：`_set_setting` 是新增的小工具。
+- **候补截止**（`promote_cutoff_hours`，0–24）：`_promote` 开头按开课剩余小时数判断，小于阈值直接返回 []。
+  走 `save_settings(..., promote_cutoff=...)`，老调用方不传就保持原值。
+- **动效**：`view-transition-name` 给 `.side/.content/.narrow/.top/[data-swap]`，跨页时侧栏不动、内容位移；
+  `swapRegion` 用 `document.startViewTransition` 替换 DOM（不支持/减动效时退回 `.swap-in`）；
+  对话框 backdrop 淡入；toast 用带回弹的 `cubic-bezier(.2,1.25,.32,1)`；星星控件 hover 抬起、选中弹一下。
+  原来已有的 `.reveal` 滚动显现、KPI 数字滚动、光标聚光都在，别重复加。
 
 --- 
 
