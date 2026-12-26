@@ -18,9 +18,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 <script>try{var s=localStorage.getItem("sky");if(s!=="morning"&&s!=="afternoon"&&s!=="night"){s=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"night":(new Date().getHours()<12?"morning":"afternoon");}document.documentElement.setAttribute("data-sky",s);document.documentElement.setAttribute("data-theme",s==="night"?"dark":"light");}catch(e){}</script>
 </head>
-<body>
+<body class="public">
 <a class="skip-link" href="#main">{{ t('skip_to_content') }}</a>
 <canvas id="flow-bg" aria-hidden="true"></canvas>
+{% include "_festival.html" %}
 <div id="pet" class="pet" aria-hidden="true">
   <div class="pet-body">
     <div class="pet-face">

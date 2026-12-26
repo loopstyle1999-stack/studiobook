@@ -630,7 +630,8 @@ def register(app, studio, password_ok, admin_enabled):
             f = request.form
             flash_result(studio.save_settings(f.get("studio_name", ""), to_int(f.get("cutoff")),
                                               to_int(f.get("window_days")), f.get("currency", ""),
-                                              f.get("address", ""), to_int(f.get("promote_cutoff") or 0)),
+                                              f.get("address", ""), to_int(f.get("promote_cutoff") or 0),
+                                              festival_decor=(f.get("festival_decor") == "1")),
                          "settings_saved")
             return redirect(url_for("admin_settings"))
         registry = app.config.get("REGISTRY")
@@ -652,5 +653,6 @@ def register(app, studio, password_ok, admin_enabled):
                                address=studio.setting("studio_address", ""),
                                pay_qr=studio.pay_qr(), webhook=studio.webhook_config(), snaps=snaps,
                                promote_cutoff=studio.promote_cutoff_hours(),
+                               festival_decor=studio.setting("festival_decor", "1") != "0",
                                version=__version__, db_size=studio.db_size(), last_error=last_error,
                                page="settings")

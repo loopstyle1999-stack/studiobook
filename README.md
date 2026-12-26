@@ -5,9 +5,22 @@ fitness, training. One small Python app and SQLite files: no SaaS fees, no vendo
 
 > 中文完整流程（从下载到学员约课）：[`docs/使用手册.md`](docs/使用手册.md)
 
-**Status:** v0.15 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
-keeps up, money without a merchant account, a timetable that explains itself, and a
-report that arrives on its own.
+**Status:** v0.16 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+keeps up, money without a merchant account, a timetable that explains itself, a report
+that arrives on its own, and a room that changes with the calendar.
+
+## What's new in 0.16
+
+- **The background knows what day it is.** Thirteen festivals decorate the page by
+  themselves, with no setting to remember: lanterns and a lion for Spring Festival, the
+  moon and a rabbit for Mid-Autumn, a tree and a snowman for Christmas, fireworks for
+  New Year, a zongzi and a dragon boat for Dragon Boat, and so on — each a few days
+  before and after the date. Lunar dates come from a small table (2024–2036), so it
+  works offline.
+- They sit behind the content, never take a click, are hidden when printing, step
+  around the admin sidebar and the member tab bar, thin out on phones, and freeze under
+  `prefers-reduced-motion`.
+- **Settings → Festival decorations** turns the whole thing off for a plain background.
 
 ## What's new in 0.15
 
@@ -258,10 +271,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-228 tests: core booking rules, credits and waitlists, web flows, multi-institution
+238 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes, feedback, the monthly digest, the waitlist cutoff, ratings in reports and history grouping.
+calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes, feedback, the monthly digest, the waitlist cutoff, ratings in reports, history grouping, and the festival calendar.
 
 ## When something goes wrong
 

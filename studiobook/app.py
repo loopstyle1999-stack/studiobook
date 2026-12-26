@@ -23,7 +23,7 @@ from datetime import datetime
 from flask import (Flask, Response, abort, flash, has_request_context, redirect, render_template,
                    request, send_from_directory, session, url_for)
 
-from . import __version__, admin, api, backup, netinfo, portal
+from . import __version__, admin, api, backup, festivals, netinfo, portal
 from .core import Studio
 from .db import connect
 from .i18n import LABELS, translate
@@ -170,6 +170,8 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
             session["csrf"] = secrets.token_hex(16)
         group = current_group() if multi else None
         user = signed_in_user()
+        fest = (festivals.festival_for(studio.today())
+                if studio.setting("festival_decor", "1") != "0" else None)
         signed = bool(session.get("group_id") or session.get("admin_group") or not multi)
         return dict(
             lang=lang,
@@ -187,6 +189,8 @@ def create_app(db_path: str = None, admin_password: str = None, now=None) -> Fla
             current_group=group,
             join_code=group["join_code"] if group else "",
             lan_mode=bool(app.config.get("LAN_MODE")),
+            festival=fest,
+            festival_name=festivals.name_of(fest, lang) if fest else "",
             t=lambda key, **values: translate(lang, key, **values),
         )
 

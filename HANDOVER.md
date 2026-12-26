@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：228 个，全部通过（`python -m pytest -q`，约 71 秒）
+- 测试：238 个，全部通过（`python -m pytest -q`，约 87 秒）
 
 ---
 
@@ -653,6 +653,25 @@ webhook 是否配置、`error.log` 最后一条的时间戳。
 - 圆角：`--radius: 2px` → `12px`，新增 `--radius-sm: 8px`、`--radius-pill: 999px`；
   `.pill` 改胶囊、`.seg a` 用 `calc(var(--radius) - 4px)`、`.tg-ev`/`.drop-mark` 7px、`.toast`/`.palette-box` 用 `var(--radius)`。
   卡片/输入框/按钮本来就引用 `var(--radius)`，所以只改 token 就整体变圆。
+
+--- 
+
+## 12m. 2026-12-26 下午：节日自动装饰（v0.16.0）
+
+测试 228 → **238**。
+
+- `studiobook/festivals.py`：13 个节日（9 个公历 + 4 个农历）。农历用 2024–2036 的查表
+  （春节/元宵/端午/中秋），不引库、不联网。每个节日有「提前/延后」窗口；窗口重叠时当天优先、
+  其次窗口短的胜出。
+- `templates/_festival.html`：一套 Jinja 宏（灯笼、雪人、玉狮、玉兔、汤圆、粽子、龙舟、南瓜、
+  蝙蝠、圣诞树、气球、爱心、烟花、花、飘落粒子），按 `festival` 变量分支输出到 `#festival`。
+- 样式：`#festival` 固定层 `z-index:-1`，不拦点击；`body.public` 里灯笼下移 58px 避开顶栏、
+  有 `.tabbar` 的会员页把站立的角色抬高 74px（`:has(.tabbar)`）；`body.admin` 在宽屏隐藏左侧
+  装饰（会被侧栏挡住）；手机隐藏次要灯笼；打印和 `prefers-reduced-motion` 下不显示。
+- 开关：`settings.festival_decor`（默认 1），设置页复选框，`save_settings(..., festival_decor=)`。
+- **踩的坑**：① Jinja 里 `.55` 不是合法字面量，必须写 `0.55`；② 宏里的 `left` 参数传了 `'88%'`
+  而宏自己又拼了 `%`，出现 `left:88%%`；③ 灯笼 SVG 没写 `width/height`，绝对定位的 span 宽高为 0
+  导致完全看不见（其他角色都写了尺寸）。
 
 --- 
 

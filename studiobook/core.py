@@ -455,7 +455,7 @@ class Studio:
         return self.setting("currency", "$")
 
     def save_settings(self, studio_name, cutoff, window_days=None, currency=None, address=None,
-                      promote_cutoff=None):
+                      promote_cutoff=None, festival_decor=None):
         window_days = self.window_days() if window_days is None else window_days
         if not is_int(cutoff) or not 0 <= cutoff <= 168:
             return err("cancel cutoff must be between 0 and 168 hours", 400, "e_cutoff")
@@ -467,7 +467,9 @@ class Studio:
                   ("studio_address", (self.setting("studio_address", "") if address is None
                                       else address).strip()[:120]),
                   ("promote_cutoff_hours", str(self.promote_cutoff_hours() if promote_cutoff is None
-                                               else promote_cutoff)))
+                                               else promote_cutoff)),
+                  ("festival_decor", "1" if (festival_decor if festival_decor is not None
+                                             else self.setting("festival_decor", "1") != "0") else "0"))
         with self.lock:
             for key, value in values:
                 self.db.execute(

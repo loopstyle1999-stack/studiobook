@@ -197,7 +197,7 @@ p { margin: .3rem 0; }
     --bg: #fff; --surface: #fff; --surface-2: #fff; --line: #b9b3a6;
     --text: #000; --muted: #555; --brand: #000; --warn-soft: #fff; --ok-soft: #fff;
   }
-  #flow-bg, #sky-night, #sky-sun, #sky-life, #sky-drag,
+  #flow-bg, #sky-night, #sky-sun, #sky-life, #sky-drag, #festival,
   .side, .top, .tabbar, .skip-link, .pet, .toasts, .no-print, dialog { display: none !important; }
   body { background: #fff !important; color: #000 !important; }
   .shell { display: block !important; }
@@ -1770,3 +1770,105 @@ dialog[open]::backdrop { animation: backdrop-in .22s ease both; }
   color: var(--muted); font-weight: 700; margin: 1rem 0 .35rem;
 }
 .hist-month:first-of-type { margin-top: .4rem; }
+
+
+/* =========================================================================
+   Festival decorations
+   Chosen by date (festivals.py), painted behind the content, never clickable.
+   Every piece animates with a CSS loop; prefers-reduced-motion freezes them.
+   ========================================================================= */
+#festival {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  user-select: none;
+}
+body.public #festival .fest-sway { top: 58px; }
+body.public #festival .fest-moon { top: 11%; }
+/* member pages carry a fixed tabbar at the bottom: lift the standing pieces above it */
+body.public:has(.tabbar) #festival .fest-bob,
+body.public:has(.tabbar) #festival .fest-plant { bottom: 74px; }
+@media (min-width: 901px) { body.admin #festival .fest-left { display: none; } }
+.fest-item { position: absolute; display: block; line-height: 0; }
+.fest-item svg { display: block; }
+
+/* hanging lanterns: swing from the top edge */
+.fest-sway { top: 0; transform-origin: 50% 0; animation: fest-sway 5s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+.fest-sway svg { transform: scale(var(--s, 1)); transform-origin: 50% 0; }
+@keyframes fest-sway { from { transform: rotate(-4.5deg); } to { transform: rotate(4.5deg); } }
+
+/* characters standing on the bottom edge */
+.fest-bob { bottom: 0; animation: fest-bob 3.6s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+@keyframes fest-bob { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+
+/* flowers / plants rooted at the bottom */
+.fest-plant { bottom: 0; transform-origin: 50% 100%; animation: fest-sway 6s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+
+/* balloons hovering */
+.fest-float { top: 12%; animation: fest-float 5.4s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+@keyframes fest-float { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-14px) rotate(2.5deg); } }
+
+/* hearts rising and fading */
+.fest-rise { bottom: -8%; animation: fest-rise 9s linear infinite; animation-delay: var(--d, 0s); }
+@keyframes fest-rise {
+  0% { transform: translateY(0) scale(var(--s, 1)); opacity: 0; }
+  12% { opacity: .9; }
+  80% { opacity: .75; }
+  100% { transform: translateY(-118vh) scale(var(--s, 1)); opacity: 0; }
+}
+
+/* fireworks: burst, fall apart, rest, again */
+.fest-burst { animation: fest-burst 4.4s ease-out infinite; animation-delay: var(--d, 0s); transform-origin: 50% 50%; opacity: 0; }
+@keyframes fest-burst {
+  0% { transform: scale(.2); opacity: 0; }
+  12% { transform: scale(1); opacity: 1; }
+  38% { transform: scale(1.18); opacity: .85; }
+  55% { transform: scale(1.3); opacity: 0; }
+  100% { transform: scale(1.3); opacity: 0; }
+}
+
+/* falling things: snow, confetti, petals, sparks, leaves */
+.fest-fall {
+  position: absolute; top: 0; width: 7px; height: 7px; border-radius: 50%;
+  animation: fest-fall var(--t, 9s) linear infinite; animation-delay: var(--d, 0s);
+  opacity: 0;
+}
+@keyframes fest-fall {
+  0% { transform: translate3d(0, -14vh, 0) rotate(0deg) scale(var(--s, 1)); opacity: 0; }
+  8% { opacity: .95; }
+  90% { opacity: .85; }
+  100% { transform: translate3d(0, 112vh, 0) rotate(520deg) scale(var(--s, 1)); opacity: 0; }
+}
+.fest-fall.flake { background: radial-gradient(circle, #fff 55%, rgba(255,255,255,.55)); box-shadow: 0 0 6px rgba(255,255,255,.6); }
+.fest-fall.confetti { width: 8px; height: 12px; border-radius: 2px; background: var(--c, #e0a63a); }
+.fest-fall.spark { width: 5px; height: 5px; background: radial-gradient(circle, #f6d98a 55%, rgba(246,217,138,.4)); box-shadow: 0 0 8px rgba(246,217,138,.75); }
+.fest-fall.petal { width: 9px; height: 9px; border-radius: 50% 0 50% 50%; background: #f0a8b0; }
+.fest-fall.leaf { width: 11px; height: 6px; border-radius: 0 60% 0 60%; background: #4f8f57; }
+
+/* bats crossing the sky */
+.fest-bat { position: absolute; top: var(--y, 10%); left: -12%; animation: fest-bat var(--t, 16s) linear infinite; animation-delay: var(--d, 0s); }
+@keyframes fest-bat {
+  0% { transform: translate(0, 0) scaleY(1); }
+  25% { transform: translate(30vw, -18px) scaleY(.68); }
+  50% { transform: translate(62vw, 8px) scaleY(1); }
+  75% { transform: translate(92vw, -14px) scaleY(.72); }
+  100% { transform: translate(125vw, 0) scaleY(1); }
+}
+
+/* the mid-autumn moon */
+.fest-moon {
+  position: absolute; right: 6%; top: 5%; width: 118px; height: 118px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #fff9e8, #f4e4b2 58%, #e9d39a 100%);
+  box-shadow: 0 0 46px 18px rgba(244, 228, 178, .55);
+  animation: fest-glow 6s ease-in-out infinite alternate;
+}
+@keyframes fest-glow { from { box-shadow: 0 0 38px 12px rgba(244, 228, 178, .42); } to { box-shadow: 0 0 56px 22px rgba(244, 228, 178, .62); } }
+
+@media (max-width: 700px) {
+  #festival .fest-minor { display: none; }
+  #festival .fest-item svg, #festival .fest-bat svg { transform: scale(.8); transform-origin: 50% 100%; }
+  .fest-moon { width: 84px; height: 84px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #festival * { animation: none !important; }
+  #festival .fest-burst, #festival .fest-fall, #festival .fest-rise { display: none; }
+}
