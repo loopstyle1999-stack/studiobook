@@ -52,8 +52,8 @@
   <section class="card tablewrap">
     <h2>{{ t('by_instructor') }}</h2>
     {% if r.by_instructor %}<table>
-      <tr><th>{{ t('instructor') }}</th><th>{{ t('classes_held') }}</th><th>{{ t('bookings_total') }}</th><th>{{ t('attended_n') }}</th><th>{{ t('no_show_n') }}</th><th>{{ t('fill_rate') }}</th></tr>
-      {% for g in r.by_instructor %}<tr><td><b>{{ g.name }}</b></td><td>{{ g.classes }}</td><td>{{ g.booked }}</td><td>{{ g.attended }}</td><td>{{ g.no_show }}</td><td>{{ g.fill }}%</td></tr>{% endfor %}
+      <tr><th>{{ t('instructor') }}</th><th>{{ t('classes_held') }}</th><th>{{ t('bookings_total') }}</th><th>{{ t('attended_n') }}</th><th>{{ t('no_show_n') }}</th><th>{{ t('fill_rate') }}</th><th>{{ t('rating') }}</th></tr>
+      {% for g in r.by_instructor %}<tr><td><b>{{ g.name }}</b></td><td>{{ g.classes }}</td><td>{{ g.booked }}</td><td>{{ g.attended }}</td><td>{{ g.no_show }}</td><td>{{ g.fill }}%</td><td>{% if g.rating_count %}<b>{{ g.rating }}</b> <span class="muted">({{ g.rating_count }})</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td></tr>{% endfor %}
     </table>{% else %}<div class="empty">{{ t('nothing_here') }}</div>{% endif %}
   </section>
 </div>

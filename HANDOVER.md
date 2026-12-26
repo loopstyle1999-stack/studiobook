@@ -20,7 +20,7 @@
 - 本地路径：`D:\workbuddy\studiobook`
 - 远端：`https://github.com/loopstyle1999-stack/studiobook`（分支 `main`）
 - 规模：Python 约 5000 行（其中 `i18n.py` 1395 行是三种语言的文案），前端 2 个文件（`app.css` 1616 行 / `app.js` 944 行），30 个模板
-- 测试：226 个，全部通过（`python -m pytest -q`，约 73 秒）
+- 测试：228 个，全部通过（`python -m pytest -q`，约 71 秒）
 
 ---
 
@@ -639,6 +639,20 @@ webhook 是否配置、`error.log` 最后一条的时间戳。
   `swapRegion` 用 `document.startViewTransition` 替换 DOM（不支持/减动效时退回 `.swap-in`）；
   对话框 backdrop 淡入；toast 用带回弹的 `cubic-bezier(.2,1.25,.32,1)`；星星控件 hover 抬起、选中弹一下。
   原来已有的 `.reveal` 滚动显现、KPI 数字滚动、光标聚光都在，别重复加。
+
+--- 
+
+## 12l. 2026-12-26：评分进报表、历史按月、圆角（v0.15.0）
+
+测试 226 → **228**。
+
+- `report_between` 增加 `rating` / `rating_count`，`by_instructor` 每行带 `rating` / `rating_count`
+  （按 `c.instructor` 聚合 feedback）；报表「按老师」表加「评分」列，没有评价显示 —。
+- `monthly_digest` 在有评分时追加一行 `digest_rating`。
+- `portal()` 增加 `history_months`（按 `starts_at[:7]` 分组，上限 40 条），`me_bookings` 按月渲染 `.hist-month`。
+- 圆角：`--radius: 2px` → `12px`，新增 `--radius-sm: 8px`、`--radius-pill: 999px`；
+  `.pill` 改胶囊、`.seg a` 用 `calc(var(--radius) - 4px)`、`.tg-ev`/`.drop-mark` 7px、`.toast`/`.palette-box` 用 `var(--radius)`。
+  卡片/输入框/按钮本来就引用 `var(--radius)`，所以只改 token 就整体变圆。
 
 --- 
 

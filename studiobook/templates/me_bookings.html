@@ -45,8 +45,10 @@
 {% endfor %}{% endif %}
 {% if d.history %}
 <h3>{{ t('history') }}</h3>
+{% for group in d.history_months %}
+<div class="hist-month">{{ group.month }}</div>
 <div class="card list">
-{% for h in d.history %}<div><span class="grow">{{ h.starts_at[:10] }} {{ hhmm(h.starts_at) }} &nbsp;{{ h.title }}</span>
+{% for h in group["items"] %}<div><span class="grow">{{ h.starts_at[:10] }} {{ hhmm(h.starts_at) }} &nbsp;{{ h.title }}</span>
 {% if h.status == 'attended' %}
   {% set fb = d.my_feedback.get(h.class_id) %}
   {% if fb %}<span class="stars-mini" aria-label="{{ fb.rating }}/5">{{ '★' * fb.rating }}</span>
@@ -54,6 +56,7 @@
 {% endif %}
 <span class="pill {{ {'attended': 'ok', 'no_show': 'bad'}.get(h.status, '') }}">{{ t('s_' + h.status) }}</span></div>{% endfor %}
 </div>
+{% endfor %}
 {% endif %}
 </div>
 {% endblock %}

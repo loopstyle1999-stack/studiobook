@@ -21,7 +21,7 @@
   --warn: #8a5a12; --warn-soft: #efe0c2; --bad: #a32b1b; --bad-soft: #f2d7cf;
   --ok: #2e5b39; --ok-soft: #dde7d5;
   /* geometry */
-  --radius: 2px; --shadow: none; --shadow-lg: 0 24px 60px rgba(22, 19, 14, .22);
+  --radius: 12px; --radius-sm: 8px; --radius-pill: 999px; --shadow: none; --shadow-lg: 0 24px 60px rgba(22, 19, 14, .22);
   --rule: 1px solid var(--line);
   --ink-rule: 1px solid var(--text);
   --font-sans: "Quicksand", "ZCOOL KuaiLe", "YouYuan", "幼圆", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -313,7 +313,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--text) 3.5%, transparent
 .tablewrap { overflow-x: auto; }
 
 .pill {
-  display: inline-block; padding: .1rem .5rem; border-radius: 2px; font-size: .66rem;
+  display: inline-block; padding: .1rem .55rem; border-radius: var(--radius-pill); font-size: .66rem;
   font-weight: 700; background: transparent; color: var(--muted); white-space: nowrap;
   border: 1px solid var(--line); letter-spacing: .06em;
 }
@@ -415,7 +415,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--text) 3.5%, transparent
 .code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .18em; font-weight: 600; }
 .seg { display: inline-flex; background: transparent; border: var(--rule); border-radius: var(--radius); padding: 2px; gap: 0; flex-wrap: wrap; }
 .seg a {
-  padding: .3rem .8rem; border-radius: 0; color: var(--muted); font-weight: 600; font-size: .68rem;
+  padding: .3rem .8rem; border-radius: calc(var(--radius) - 4px); color: var(--muted); font-weight: 600; font-size: .68rem;
   text-decoration: none; border: 0; text-transform: uppercase; letter-spacing: .1em;
 }
 .seg a:hover { color: var(--text); border: 0; }
@@ -478,7 +478,7 @@ dialog .x:hover { background: none; color: var(--brand); }
 }
 .tg-col.today { background-color: color-mix(in srgb, var(--brand) 5%, transparent); }
 .tg-ev {
-  position: absolute; display: block; overflow: hidden; border-radius: 1px; padding: .22rem .4rem;
+  position: absolute; display: block; overflow: hidden; border-radius: 7px; padding: .22rem .4rem;
   font-size: .72rem; line-height: 1.25; color: var(--text); text-decoration: none; cursor: pointer;
   border: 0; border-left: 3px solid var(--c, var(--brand));
   background: color-mix(in srgb, var(--c, var(--brand)) 13%, var(--surface));
@@ -996,7 +996,7 @@ form.busy { opacity: .55; pointer-events: none; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: .6rem;
   background: var(--surface); color: var(--text); border: 1px solid var(--text);
-  border-left: 3px solid var(--brand); border-radius: 2px; padding: .7rem .8rem .7rem .9rem;
+  border-left: 3px solid var(--brand); border-radius: var(--radius); padding: .7rem .8rem .7rem .9rem;
   font-size: .86rem; font-weight: 550; line-height: 1.35; box-shadow: var(--shadow-lg);
   animation: toast-in .38s var(--ease) both; cursor: pointer;
 }
@@ -1030,7 +1030,7 @@ form.busy { opacity: .55; pointer-events: none; }
 .palette[hidden] { display: none; }
 .palette-box {
   width: min(540px, 92vw); background: var(--surface); border: 1px solid var(--text);
-  border-radius: 2px; box-shadow: var(--shadow-lg); overflow: hidden;
+  border-radius: var(--radius); box-shadow: var(--shadow-lg); overflow: hidden;
   animation: pop .28s var(--ease) both;
 }
 .palette-input {
@@ -1108,7 +1108,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .tg-ev::before {
   content: ""; position: absolute; left: 50%; bottom: 3px; width: 16px; height: 2px;
   margin-left: -8px; background: currentColor; opacity: 0; transition: opacity .18s var(--ease);
-  pointer-events: none; border-radius: 1px;
+  pointer-events: none; border-radius: 7px;
 }
 .tg-ev:hover::before { opacity: .3; }
 .tg-ev.resizing { z-index: 6; box-shadow: 0 10px 26px rgba(22, 19, 14, .22); }
@@ -1763,3 +1763,10 @@ dialog[open]::backdrop { animation: backdrop-in .22s ease both; }
   .stars input:checked + label { animation: none; }
   .toast { animation: none; }
 }
+
+/* member history grouped by month */
+.hist-month {
+  font-size: .66rem; letter-spacing: var(--track); text-transform: uppercase;
+  color: var(--muted); font-weight: 700; margin: 1rem 0 .35rem;
+}
+.hist-month:first-of-type { margin-top: .4rem; }

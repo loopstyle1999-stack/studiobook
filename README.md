@@ -5,9 +5,19 @@ fitness, training. One small Python app and SQLite files: no SaaS fees, no vendo
 
 > 中文完整流程（从下载到学员约课）：[`docs/使用手册.md`](docs/使用手册.md)
 
-**Status:** v0.14 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
+**Status:** v0.15 — a double-click desktop start, one-Wi-Fi sharing, a front desk that
 keeps up, money without a merchant account, a timetable that explains itself, and a
 report that arrives on its own.
+
+## What's new in 0.15
+
+- **Ratings reach the numbers.** The report and the monthly digest now carry the average
+  star rating, and the by-coach table has a rating column, so "who teaches well" is a
+  number next to attendance instead of a feeling.
+- **A member's history is grouped by month** instead of one long list.
+- **Rounder corners.** Cards, dialogs, buttons, inputs and toasts go from 2px to 12px;
+  status pills become capsules; the schedule blocks get a soft 7px. The paper-and-ink
+  bones stay — only the corners softened.
 
 ## What's new in 0.14
 
@@ -248,10 +258,10 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
-226 tests: core booking rules, credits and waitlists, web flows, multi-institution
+228 tests: core booking rules, credits and waitlists, web flows, multi-institution
 behaviour (isolation, class codes, joining, leaving, team management, password resets),
 the launcher/QR sharing helpers, the first-run flow, coach clashes, week copying,
-calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes, feedback, the monthly digest and the waitlist cutoff.
+calendar files, translation completeness, the payment QR flow, webhook delivery, daily snapshots, restoring one, CSV import, and moving/cancelling/changing classes, feedback, the monthly digest, the waitlist cutoff, ratings in reports and history grouping.
 
 ## When something goes wrong
 

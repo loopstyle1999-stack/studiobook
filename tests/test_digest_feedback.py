@@ -69,6 +69,39 @@ class FeedbackTests(Base):
         self.assertEqual(detail["feedback"]["count"], 2)
 
 
+class RatingInReportTests(Base):
+    def test_the_report_and_the_digest_carry_the_rating(self):
+        mid = self.member()
+        cid = self.klass(hours=5, instructor="Ann")
+        booking = self.studio.book(mid, cid)[0]["id"]
+        self.studio.mark(booking, "attended")
+        self.studio.leave_feedback(mid, cid, 5)
+
+        report = self.studio.report("2026-12")
+        self.assertEqual(report["rating"], 5)
+        self.assertEqual(report["rating_count"], 1)
+        self.assertEqual(report["by_instructor"][0]["rating"], 5)
+
+        digest = self.studio.monthly_digest("2026-12")
+        self.assertIn("5", digest["text"])
+        self.assertIn("/ 5", digest["text"])
+
+
+class HistoryGroupingTests(Base):
+    def test_past_classes_are_grouped_by_month(self):
+        mid = self.member()
+        now = self.studio.now()
+        for title, when in (("Nov class", "2026-11-10 10:00"), ("Dec class", "2026-12-01 10:00")):
+            cid = self.studio.add_class(title, when, 4, 60, "Ann", None)[0]["id"]
+            self.studio.db.execute(
+                "INSERT INTO bookings (member_id, class_id, status, created_at) VALUES (?, ?, 'attended', ?)",
+                (mid, cid, now.strftime("%Y-%m-%d %H:%M:%S")))
+        self.studio.db.commit()
+        months = self.studio.portal(mid)["history_months"]
+        self.assertEqual([m["month"] for m in months], ["2026-12", "2026-11"])
+        self.assertEqual(months[0]["items"][0]["title"], "Dec class")
+
+
 class PromoteCutoffTests(Base):
     def test_a_late_cancellation_leaves_the_seat_alone(self):
         self.studio.save_settings("Test studio", cutoff=0, window_days=21, currency="¥", promote_cutoff=2)

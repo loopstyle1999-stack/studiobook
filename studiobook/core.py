@@ -1528,6 +1528,8 @@ class Studio:
             top = r["by_plan"][0]
             lines.append(translate(lang, "digest_top_plan", name=top["name"], count=top["count"],
                                    revenue=money(top["revenue"])))
+        if r.get("rating_count"):
+            lines.append(translate(lang, "digest_rating", avg=r["rating"], n=r["rating_count"]))
         return {"month": month, "text": "\n".join(lines), "report": r}
 
     def send_monthly_digest(self, month=None):
@@ -1627,8 +1629,14 @@ class Studio:
             c["pay_with"] = charge_by_day[day]
         history = self.rows(
             """SELECT b.status, c.id AS class_id, c.title, c.starts_at FROM bookings b JOIN classes c ON c.id = b.class_id
-               WHERE b.member_id = ? AND c.starts_at < ? ORDER BY c.starts_at DESC LIMIT 20""",
+               WHERE b.member_id = ? AND c.starts_at < ? ORDER BY c.starts_at DESC LIMIT 40""",
             (member_id, now.strftime(FMT)))
+        history_months = []
+        for h in history:
+            month = h["starts_at"][:7]
+            if not history_months or history_months[-1]["month"] != month:
+                history_months.append({"month": month, "items": []})
+            history_months[-1]["items"].append(h)
         log = self.rows("SELECT * FROM credit_log WHERE member_id = ? ORDER BY id DESC LIMIT 15", (member_id,))
         my_bookings = self.rows(
             """SELECT b.id AS booking_id, b.promoted_at, c.id, c.title, c.starts_at, c.duration_min, c.instructor, t.color
@@ -1668,7 +1676,8 @@ class Studio:
         self._sweep_notices(member_id, plans, my_bookings)
         return {"member": member, "upcoming": upcoming, "my_bookings": my_bookings, "promotions": promotions,
                 "unread": self.unread_notices(member_id),
-                "history": history, "log": log, "cutoff": cutoff, "window_days": self.window_days(),
+                "history": history, "history_months": history_months, "log": log,
+                "cutoff": cutoff, "window_days": self.window_days(),
                 "plans": plans, "types": self.list_types(active_only=True),
                 "stats": self.attendance_stats(member_id),
                 "address": self.setting("studio_address", ""),
@@ -1871,6 +1880,17 @@ class Studio:
                JOIN members m ON m.id = b.member_id WHERE b.status = 'attended'
                  AND substr(c.starts_at, 1, 10) BETWEEN ? AND ?
                GROUP BY m.id ORDER BY visits DESC, m.name LIMIT 5""", (lo, hi))
+        coach_rows = self.rows(
+            """SELECT c.instructor AS name, AVG(f.rating) AS avg, COUNT(*) AS n
+               FROM feedback f JOIN classes c ON c.id = f.class_id
+               WHERE substr(c.starts_at, 1, 10) BETWEEN ? AND ? GROUP BY c.instructor""", (lo, hi))
+        coach_rating = {((r["name"] or "").strip()): (round(r["avg"], 1), r["n"]) for r in coach_rows}
+        rated = sum(n for _avg, n in coach_rating.values())
+        avg_rating = round(sum(avg * n for avg, n in coach_rating.values()) / rated, 1) if rated else 0
+        by_instructor = group(lambda c: c["instructor"])
+        for g in by_instructor:
+            found = coach_rating.get((g["name"] or "").strip())
+            g["rating"], g["rating_count"] = (found[0], found[1]) if found else (0, 0)
         return {
             "start": lo, "end": hi, "period": "range",
             "revenue": sum(s["price"] for s in sales), "sales": sales, "sales_count": len(sales),
@@ -1880,7 +1900,8 @@ class Studio:
             "no_show": sum(c["no_show"] for c in classes),
             "fill": round(100 * booked / capacity) if capacity else 0,
             "no_show_rate": round(100 * sum(c["no_show"] for c in classes) / marked) if marked else 0,
-            "by_type": group(lambda c: c["type_name"] or c["title"]), "by_instructor": group(lambda c: c["instructor"]),
+            "by_type": group(lambda c: c["type_name"] or c["title"]), "by_instructor": by_instructor,
+            "rating": avg_rating, "rating_count": rated,
             "weekdays": weekdays, "top_members": top,
             "new_members": self.row(
                 "SELECT COUNT(*) AS n FROM members WHERE substr(created_at, 1, 10) BETWEEN ? AND ?",
